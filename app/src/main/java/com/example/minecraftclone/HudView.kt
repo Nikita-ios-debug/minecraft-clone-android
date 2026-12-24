@@ -15,11 +15,13 @@ class HudView(context: Context) : View(context) {
         color = Color.argb(100, 0, 0, 0)
     }
 
-    var x = 0f; var y = 0f; var z = 0f
-    var time = 0.25f
-    var biomeName = "Равнины"
-    var blockName = "Трава"
-    var fps = 60
+    private var playerX = 0f
+    private var playerY = 0f
+    private var playerZ = 0f
+    private var time = 0.25f
+    private var biomeName = "Равнины"
+    private var blockName = "Трава"
+    private var fps = 60
 
     override fun onDraw(canvas: Canvas) {
         val w = 360f
@@ -27,7 +29,7 @@ class HudView(context: Context) : View(context) {
         canvas.drawRoundRect(20f, 60f, 20f + w, 60f + h, 12f, 12f, bgPaint)
 
         val lines = listOf(
-            "XYZ: %.1f, %.1f, %.1f".format(x, y, z),
+            "XYZ: %.1f, %.1f, %.1f".format(playerX, playerY, playerZ),
             "Biome: $biomeName",
             "Block: $blockName",
             "FPS: $fps"
@@ -40,7 +42,9 @@ class HudView(context: Context) : View(context) {
     }
 
     fun update(px: Float, py: Float, pz: Float, time: Float, biome: Biome, block: BlockType, fps: Int) {
-        x = px; y = py; z = pz
+        playerX = px
+        playerY = py
+        playerZ = pz
         this.time = time
         biomeName = biome.displayName
         blockName = block.displayName
