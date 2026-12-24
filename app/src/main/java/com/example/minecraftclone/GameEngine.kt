@@ -68,8 +68,9 @@ class GameEngine(
         generator = WorldGenerator(seed)
         dayNight = DayNightCycle()
 
-        if (savedPos != null) {
-            player.spawn(savedPos[0], savedPos[1], savedPos[2])
+        val sp = savedPos
+        if (sp != null) {
+            player.spawn(sp[0], sp[1], sp[2])
         } else {
             val y = generator.surfaceHeight(0, 0) + 2
             player.spawn(0f, y.toFloat(), 0f)
