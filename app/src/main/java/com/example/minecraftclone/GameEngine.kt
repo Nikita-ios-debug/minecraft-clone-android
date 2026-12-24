@@ -1,0 +1,379 @@
+package com.example.minecraftclone
+
+import android.content.Context
+import android.opengl.GLES30
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+
+class GameEngine(
+    private val context: Context,
+    private val surfaceView: GLSurfaceView,
+    private val joystick: JoystickView,
+    private val inventory: InventoryView,
+    private val hud: HudView
+) : GLSurfaceView.Renderer {
+
+    var world: World = World()
+    lateinit var generator: WorldGenerator
+    var player: Player = Player()
+    lateinit var dayNight: DayNightCycle
+    var seed: Int = 0
+
+    private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
+    private val pendingChunks = HashSet<ChunkKey>()
+    private val buildQueue = ArrayDeque<ChunkKey>()
+    private val renderDistance = 4
+
+    private var program = 0
+    private var attribPos = 0
+    private var attribNorm = 0
+    private var attribUV = 0
+    private var uMVP = 0
+    private var uLightDir = 0
+    private var uLightColor = 0
+    private var uAmbient = 0
+    private var uFogColor = 0
+    private var uFogStart = 0
+    private var uFogEnd = 0
+
+    private val projMatrix = FloatArray(16)
+    private val viewMatrix = FloatArray(16)
+    private val mvpMatrix = FloatArray(16)
+
+    private var lastTime = System.currentTimeMillis()
+    private var lastChunkUpdate = 0L
+    private var lastSave = 0L
+    private var fpsCounter = 0
+    private var lastFpsTime = System.currentTimeMillis()
+    private var currentFps = 60
+
+    fun initialize() {
+        seed = (0..999999).random()
+
+        var savedPos: FloatArray? = null
+        SaveManager.load(context)?.let { save ->
+            seed = save.seed
+            savedPos = floatArrayOf(save.px, save.py, save.pz)
+            player.yaw = save.yaw
+            player.pitch = save.pitch
+            val idx = inventory.blockTypes.indexOf(save.selected)
+            if (idx >= 0) inventory.selectedIndex = idx
+            for ((pos, type, _) in save.modified) {
+                world.setBlock(type, pos, true)
+            }
+        }
+
+        generator = WorldGenerator(seed)
+        dayNight = DayNightCycle()
+
+        if (savedPos != null) {
+            player.spawn(savedPos[0], savedPos[1], savedPos[2])
+        } else {
+            val y = generator.surfaceHeight(0, 0) + 2
+            player.spawn(0f, y.toFloat(), 0f)
+        }
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES30.glClearColor(0.55f, 0.75f, 1.0f, 1.0f)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        GLES30.glCullFace(GLES30.GL_BACK)
+
+        program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        attribPos = GLES30.glGetAttribLocation(program, "aPos")
+        attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
+        attribUV = GLES30.glGetAttribLocation(program, "aUV")
+        uMVP = GLES30.glGetUniformLocation(program, "uMVP")
+        uLightDir = GLES30.glGetUniformLocation(program, "uLightDir")
+        uLightColor = GLES30.glGetUniformLocation(program, "uLightColor")
+        uAmbient = GLES30.glGetUniformLocation(program, "uAmbient")
+        uFogColor = GLES30.glGetUniformLocation(program, "uFogColor")
+        uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
+        uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        GLES30.glViewport(0, 0, width, height)
+        val aspect = width.toFloat() / height.toFloat()
+        Matrix.perspectiveM(projMatrix, 0, 75f, aspect, 0.1f, 150f)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        val now = System.currentTimeMillis()
+        val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
+        lastTime = now
+
+        update(dt)
+
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+
+        val eye = player.eyePos()
+        val fwd = player.forwardVector()
+        Matrix.setLookAtM(viewMatrix, 0, eye[0], eye[1], eye[2],
+            eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2],
+            0f, 1f, 0f)
+        Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+
+        GLES30.glUseProgram(program)
+        GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
+
+        val ld = dayNight.sunDirection()
+        GLES30.glUniform3f(uLightDir, ld[0], ld[1], ld[2])
+        val lc = dayNight.sunColor()
+        GLES30.glUniform3f(uLightColor, lc[0], lc[1], lc[2])
+        GLES30.glUniform1f(uAmbient, 0.3f + dayNight.dayFactor() * 0.3f)
+        GLES30.glUniform3f(uFogColor, 0.7f, 0.8f, 0.95f)
+        GLES30.glUniform1f(uFogStart, 35f)
+        GLES30.glUniform1f(uFogEnd, 70f)
+
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+
+        for ((_, meshes) in loadedChunks) {
+            for (mesh in meshes) {
+                if (!mesh.uploaded) mesh.uploadToGL()
+                if (mesh.type.isTransparent) {
+                    GLES30.glDisable(GLES30.GL_CULL_FACE)
+                } else {
+                    GLES30.glEnable(GLES30.GL_CULL_FACE)
+                }
+                mesh.draw(attribPos, attribNorm, attribUV)
+            }
+        }
+
+        fpsCounter++
+        if (now - lastFpsTime > 500) {
+            currentFps = (fpsCounter * 1000 / (now - lastFpsTime)).toInt()
+            fpsCounter = 0
+            lastFpsTime = now
+            val biome = generator.biomeMapper.biomeAt(player.x.toInt(), player.z.toInt())
+            surfaceView.post {
+                hud.update(player.x, player.y, player.z, dayNight.timeOfDay, biome,
+                    inventory.selectedType, currentFps)
+            }
+        }
+    }
+
+    private fun update(dt: Float) {
+        val jx = joystick.vector[0]
+        val jz = joystick.vector[1]
+        player.move(jx, jz, joystick.magnitude > 0.9f)
+        applyPhysics(dt)
+        dayNight.update(dt)
+
+        val now = System.currentTimeMillis()
+        if (now - lastChunkUpdate > 500) {
+            loadChunksAroundPlayer()
+            lastChunkUpdate = now
+        }
+
+        if (buildQueue.isNotEmpty()) {
+            val key = buildQueue.removeFirst()
+            pendingChunks.remove(key)
+            val renderer = ChunkRenderer(world)
+            val meshes = renderer.buildChunkMeshes(key)
+            loadedChunks[key] = meshes
+        }
+
+        if (now - lastSave > 30000) {
+            saveWorld()
+            lastSave = now
+        }
+    }
+
+    private fun applyPhysics(dt: Float) {
+        player.gravityStep(dt)
+        val newX = player.x + player.vx * dt
+        if (!isColliding(newX, player.y, player.z)) player.x = newX else player.vx = 0f
+        val newZ = player.z + player.vz * dt
+        if (!isColliding(player.x, player.y, newZ)) player.z = newZ else player.vz = 0f
+        val newY = player.y + player.vy * dt
+        if (!isColliding(player.x, newY, player.z)) {
+            player.y = newY
+            player.isGrounded = false
+        } else {
+            if (player.vy < 0f) player.isGrounded = true
+            player.vy = 0f
+        }
+    }
+
+    private fun isColliding(px: Float, py: Float, pz: Float): Boolean {
+        val r = 0.3f
+        val bottom = py
+        val top = py + 1.7f
+        val minX = (px - r).toInt(); val maxX = (px + r).toInt()
+        val minY = bottom.toInt(); val maxY = top.toInt()
+        val minZ = (pz - r).toInt(); val maxZ = (pz + r).toInt()
+        for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
+            if (world.getBlock(BlockPosition(x, y, z)).isSolid) return true
+        }
+        return false
+    }
+
+    private fun loadChunksAroundPlayer() {
+        val pc = ChunkKey(Math.floorDiv(player.x.toInt(), 16), Math.floorDiv(player.z.toInt(), 16))
+        for (dx in -renderDistance..renderDistance) {
+            for (dz in -renderDistance..renderDistance) {
+                val key = ChunkKey(pc.x + dx, pc.z + dz)
+                if (loadedChunks[key] == null && !pendingChunks.contains(key)) {
+                    if (world.blocksInChunk(key).isEmpty()) {
+                        generator.generateChunk(key, world)
+                    }
+                    pendingChunks.add(key)
+                    buildQueue.add(key)
+                }
+            }
+        }
+        val toRemove = loadedChunks.keys.filter {
+            maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z)) > renderDistance + 1
+        }
+        for (k in toRemove) {
+            loadedChunks.remove(k)?.forEach { mesh ->
+                if (mesh.uploaded) {
+                    GLES30.glDeleteBuffers(1, intArrayOf(mesh.vbo), 0)
+                    GLES30.glDeleteBuffers(1, intArrayOf(mesh.ibo), 0)
+                    GLES30.glDeleteTextures(1, intArrayOf(mesh.textureId), 0)
+                }
+            }
+        }
+    }
+
+    fun breakBlock() {
+        val hit = raycast() ?: return
+        if (hit.pos.y <= 0) return
+        val old = world.getBlock(hit.pos)
+        world.setBlock(BlockType.AIR, hit.pos)
+        SoundManager.playBreak(old)
+        rebuildAround(hit.pos)
+    }
+
+    fun placeBlock() {
+        val hit = raycast() ?: return
+        val place = hit.pos.add(hit.normal[0].toInt(), hit.normal[1].toInt(), hit.normal[2].toInt())
+        world.setBlock(inventory.selectedType, place)
+        SoundManager.playPlace()
+        rebuildAround(place)
+    }
+
+    private fun rebuildAround(pos: BlockPosition) {
+        val positions = listOf(
+            pos, pos.add(1, 0, 0), pos.add(-1, 0, 0),
+            pos.add(0, 1, 0), pos.add(0, -1, 0),
+            pos.add(0, 0, 1), pos.add(0, 0, -1)
+        )
+        for (p in positions) {
+            val key = world.chunkKey(p)
+            if (loadedChunks.containsKey(key)) {
+                val renderer = ChunkRenderer(world)
+                loadedChunks[key] = renderer.buildChunkMeshes(key)
+            }
+        }
+    }
+
+    private fun raycast(): RayHit? {
+        val cp = player.eyePos()
+        val dir = player.forwardVector()
+        var p = BlockPosition(
+            Math.floor((cp[0] + 0.5f).toDouble()).toInt(),
+            Math.floor((cp[1] + 0.5f).toDouble()).toInt(),
+            Math.floor((cp[2] + 0.5f).toDouble()).toInt()
+        )
+        val sx = if (dir[0] > 0) 1 else -1
+        val sy = if (dir[1] > 0) 1 else -1
+        val sz = if (dir[2] > 0) 1 else -1
+        val tdx = if (Math.abs(dir[0]) > 0.0001f) Math.abs(1f / dir[0]) else Float.POSITIVE_INFINITY
+        val tdy = if (Math.abs(dir[1]) > 0.0001f) Math.abs(1f / dir[1]) else Float.POSITIVE_INFINITY
+        val tdz = if (Math.abs(dir[2]) > 0.0001f) Math.abs(1f / dir[2]) else Float.POSITIVE_INFINITY
+        var tmx = if (Math.abs(dir[0]) > 0.0001f) Math.abs((p.x - cp[0]) / dir[0]) else Float.POSITIVE_INFINITY
+        var tmy = if (Math.abs(dir[1]) > 0.0001f) Math.abs((p.y - cp[1]) / dir[1]) else Float.POSITIVE_INFINITY
+        var tmz = if (Math.abs(dir[2]) > 0.0001f) Math.abs((p.z - cp[2]) / dir[2]) else Float.POSITIVE_INFINITY
+        var normal = floatArrayOf(0f, 1f, 0f)
+
+        for (i in 0 until 50) {
+            if (world.getBlock(p).isSolid) return RayHit(p, normal)
+            if (tmx < tmy && tmx < tmz) {
+                p = p.add(sx, 0, 0); tmx += tdx
+                normal = floatArrayOf(-sx.toFloat(), 0f, 0f)
+            } else if (tmy < tmz) {
+                p = p.add(0, sy, 0); tmy += tdy
+                normal = floatArrayOf(0f, -sy.toFloat(), 0f)
+            } else {
+                p = p.add(0, 0, sz); tmz += tdz
+                normal = floatArrayOf(0f, 0f, -sz.toFloat())
+            }
+        }
+        return null
+    }
+
+    data class RayHit(val pos: BlockPosition, val normal: FloatArray)
+
+    fun saveWorld() {
+        SaveManager.save(context, world, player, inventory.selectedType, seed)
+    }
+
+    private fun createProgram(vertexSrc: String, fragmentSrc: String): Int {
+        val vs = loadShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
+        val fs = loadShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
+        val p = GLES30.glCreateProgram()
+        GLES30.glAttachShader(p, vs)
+        GLES30.glAttachShader(p, fs)
+        GLES30.glLinkProgram(p)
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
+        return p
+    }
+
+    private fun loadShader(type: Int, src: String): Int {
+        val sh = GLES30.glCreateShader(type)
+        GLES30.glShaderSource(sh, src)
+        GLES30.glCompileShader(sh)
+        return sh
+    }
+
+    companion object {
+        const val VERTEX_SHADER = """
+            #version 300 es
+            layout(location=0) in vec3 aPos;
+            layout(location=1) in vec3 aNorm;
+            layout(location=2) in vec2 aUV;
+            uniform mat4 uMVP;
+            out vec3 vNorm;
+            out vec2 vUV;
+            out float vDist;
+            void main() {
+                gl_Position = uMVP * vec4(aPos, 1.0);
+                vNorm = aNorm;
+                vUV = aUV;
+                vDist = -(uMVP * vec4(aPos, 1.0)).z;
+            }
+        """
+
+        const val FRAGMENT_SHADER = """
+            #version 300 es
+            precision mediump float;
+            in vec3 vNorm;
+            in vec2 vUV;
+            in float vDist;
+            uniform vec3 uLightDir;
+            uniform vec3 uLightColor;
+            uniform float uAmbient;
+            uniform vec3 uFogColor;
+            uniform float uFogStart;
+            uniform float uFogEnd;
+            uniform sampler2D uTex;
+            out vec4 outColor;
+            void main() {
+                vec3 n = normalize(vNorm);
+                float diff = max(dot(n, normalize(uLightDir)), 0.0);
+                vec4 base = texture(uTex, vUV);
+                vec3 lit = base.rgb * (uAmbient + diff * uLightColor);
+                float fog = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
+                vec3 final = mix(lit, uFogColor, fog);
+                outColor = vec4(final, base.a);
+            }
+        """
+    }
+}
