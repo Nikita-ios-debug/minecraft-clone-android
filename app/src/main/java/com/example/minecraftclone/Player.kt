@@ -46,12 +46,8 @@ class Player(var x: Float = 0f, var y: Float = 20f, var z: Float = 0f) {
     }
 
     fun jump() {
-        if (inWater) {
-            vy = 4f
-        } else if (isGrounded) {
-            vy = jumpForce
-            isGrounded = false
-        }
+        if (inWater) vy = 4f
+        else if (isGrounded) { vy = jumpForce; isGrounded = false }
     }
 
     fun forwardVector(): FloatArray {
