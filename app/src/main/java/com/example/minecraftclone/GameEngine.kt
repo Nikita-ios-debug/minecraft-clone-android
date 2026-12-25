@@ -21,6 +21,9 @@ class GameEngine(
     lateinit var dayNight: DayNightCycle
     var seed: Int = 0
 
+    // Счётчик блоков игрока
+    var blockCounts: IntArray = IntArray(BlockType.values().size) { 0 }
+
     private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
     private val pendingChunks = HashSet<ChunkKey>()
     private val buildQueue = ArrayDeque<ChunkKey>()
@@ -37,6 +40,7 @@ class GameEngine(
     private var uFogColor = 0
     private var uFogStart = 0
     private var uFogEnd = 0
+    private var uUnderwater = 0
 
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
@@ -48,6 +52,7 @@ class GameEngine(
     private var fpsCounter = 0
     private var lastFpsTime = System.currentTimeMillis()
     private var currentFps = 60
+    private var runMode = false
 
     fun initialize() {
         seed = (0..999999).random()
@@ -77,6 +82,25 @@ class GameEngine(
         }
     }
 
+    fun setRunMode(run: Boolean) { runMode = run }
+
+    fun resetWorld() {
+        seed = (0..999999).random()
+        world = World()
+        generator = WorldGenerator(seed)
+        loadedChunks.clear()
+        pendingChunks.clear()
+        buildQueue.clear()
+        val y = generator.surfaceHeight(0, 0) + 2
+        player.spawn(0f, y.toFloat(), 0f)
+        SaveManager.save(context, world, player, inventory.selectedType, seed)
+    }
+
+    fun teleportToSpawn() {
+        val y = generator.surfaceHeight(0, 0) + 2
+        player.spawn(0f, y.toFloat(), 0f)
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glClearColor(0.55f, 0.75f, 1.0f, 1.0f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -94,6 +118,7 @@ class GameEngine(
         uFogColor = GLES30.glGetUniformLocation(program, "uFogColor")
         uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
         uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
+        uUnderwater = GLES30.glGetUniformLocation(program, "uUnderwater")
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -126,9 +151,18 @@ class GameEngine(
         val lc = dayNight.sunColor()
         GLES30.glUniform3f(uLightColor, lc[0], lc[1], lc[2])
         GLES30.glUniform1f(uAmbient, 0.3f + dayNight.dayFactor() * 0.3f)
-        GLES30.glUniform3f(uFogColor, 0.7f, 0.8f, 0.95f)
-        GLES30.glUniform1f(uFogStart, 35f)
-        GLES30.glUniform1f(uFogEnd, 70f)
+
+        if (player.inWater) {
+            GLES30.glUniform3f(uFogColor, 0.1f, 0.3f, 0.6f)
+            GLES30.glUniform1f(uFogStart, 2f)
+            GLES30.glUniform1f(uFogEnd, 12f)
+            GLES30.glUniform1f(uUnderwater, 1f)
+        } else {
+            GLES30.glUniform3f(uFogColor, 0.7f, 0.8f, 0.95f)
+            GLES30.glUniform1f(uFogStart, 35f)
+            GLES30.glUniform1f(uFogEnd, 70f)
+            GLES30.glUniform1f(uUnderwater, 0f)
+        }
 
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -153,7 +187,7 @@ class GameEngine(
             val biome = generator.biomeMapper.biomeAt(player.x.toInt(), player.z.toInt())
             surfaceView.post {
                 hud.update(player.x, player.y, player.z, dayNight.timeOfDay, biome,
-                    inventory.selectedType, currentFps)
+                    inventory.selectedType, currentFps, blockCounts[inventory.selectedType.id])
             }
         }
     }
@@ -161,7 +195,8 @@ class GameEngine(
     private fun update(dt: Float) {
         val jx = joystick.vector[0]
         val jz = joystick.vector[1]
-        player.move(jx, jz, joystick.magnitude > 0.9f)
+        player.inWater = isInWater(player.x, player.y, player.z)
+        player.move(jx, jz, runMode || joystick.magnitude > 0.9f)
         applyPhysics(dt)
         dayNight.update(dt)
 
@@ -183,6 +218,10 @@ class GameEngine(
             saveWorld()
             lastSave = now
         }
+    }
+
+    private fun isInWater(px: Float, py: Float, pz: Float): Boolean {
+        return world.getBlock(BlockPosition(px.toInt(), (py + 0.5f).toInt(), pz.toInt())) == BlockType.WATER
     }
 
     private fun applyPhysics(dt: Float) {
@@ -247,14 +286,18 @@ class GameEngine(
         if (hit.pos.y <= 0) return
         val old = world.getBlock(hit.pos)
         world.setBlock(BlockType.AIR, hit.pos)
+        blockCounts[old.id]++
         SoundManager.playBreak(old)
         rebuildAround(hit.pos)
     }
 
     fun placeBlock() {
         val hit = raycast() ?: return
+        val sel = inventory.selectedType
+        if (blockCounts[sel.id] <= 0) return
         val place = hit.pos.add(hit.normal[0].toInt(), hit.normal[1].toInt(), hit.normal[2].toInt())
-        world.setBlock(inventory.selectedType, place)
+        world.setBlock(sel, place)
+        blockCounts[sel.id]--
         SoundManager.playPlace()
         rebuildAround(place)
     }
@@ -364,6 +407,7 @@ class GameEngine(
             uniform vec3 uFogColor;
             uniform float uFogStart;
             uniform float uFogEnd;
+            uniform float uUnderwater;
             uniform sampler2D uTex;
             out vec4 outColor;
             void main() {
@@ -371,6 +415,9 @@ class GameEngine(
                 float diff = max(dot(n, normalize(uLightDir)), 0.0);
                 vec4 base = texture(uTex, vUV);
                 vec3 lit = base.rgb * (uAmbient + diff * uLightColor);
+                if (uUnderwater > 0.5) {
+                    lit = mix(lit, vec3(0.1, 0.3, 0.6), 0.4);
+                }
                 float fog = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
                 vec3 final = mix(lit, uFogColor, fog);
                 outColor = vec4(final, base.a);
