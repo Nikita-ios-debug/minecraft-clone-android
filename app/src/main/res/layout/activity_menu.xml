@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#263B5E">
+
+    <!-- Небо (верхняя часть) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="45%"
+        android:layout_gravity="top"
+        android:background="#5B8FD1" />
+
+    <!-- Земля (нижняя часть) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="55%"
+        android:layout_gravity="bottom"
+        android:background="#2F6B2A" />
+
+    <!-- Заголовок -->
+    <TextView
+        android:id="@+id/titleText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal|top"
+        android:layout_marginTop="60dp"
+        android:text="@string/menu_title"
+        android:textColor="#FFFFFF"
+        android:textSize="56sp"
+        android:textStyle="bold"
+        android:shadowColor="#000000"
+        android:shadowDx="4"
+        android:shadowDy="4"
+        android:shadowRadius="2" />
+
+    <!-- Подзаголовок -->
+    <TextView
+        android:id="@+id/subtitleText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal|top"
+        android:layout_marginTop="130dp"
+        android:text="@string/menu_subtitle"
+        android:textColor="#E0E0E0"
+        android:textSize="16sp" />
+
+    <!-- Кнопки в центре -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:orientation="vertical"
+        android:gravity="center_horizontal">
+
+        <Button
+            android:id="@+id/btnPlay"
+            android:layout_width="260dp"
+            android:layout_height="60dp"
+            android:text="@string/menu_play"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnReset"
+            android:layout_width="260dp"
+            android:layout_height="60dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/menu_reset"
+            android:textSize="20sp" />
+
+        <Button
+            android:id="@+id/btnQuit"
+            android:layout_width="260dp"
+            android:layout_height="60dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/menu_quit"
+            android:textSize="20sp" />
+
+    </LinearLayout>
+
+    <!-- Версия -->
+    <TextView
+        android:id="@+id/versionText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="16dp"
+        android:text="@string/menu_version"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp" />
+
+    <!-- Подпись -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="16dp"
+        android:text="@string/menu_credits"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp" />
+
+</FrameLayout>
