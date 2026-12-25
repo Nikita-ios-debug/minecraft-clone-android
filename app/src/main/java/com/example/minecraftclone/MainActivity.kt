@@ -2,9 +2,14 @@ package com.example.minecraftclone
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -28,6 +33,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        setupEdgeToEdge()
+
         root = FrameLayout(this)
 
         surfaceView = GameSurfaceView(this)
@@ -40,11 +47,11 @@ class MainActivity : Activity() {
         joystickLeft = JoystickView(this)
         root.addView(joystickLeft)
 
-        joystickRight = JoystickView(this)
-        root.addView(joystickRight)
-
         inventory = InventoryView(this)
         root.addView(inventory)
+
+        joystickRight = JoystickView(this)
+        root.addView(joystickRight)
 
         hud = HudView(this)
         root.addView(hud, FrameLayout.LayoutParams(
@@ -83,12 +90,41 @@ class MainActivity : Activity() {
         surfaceView.engine = engine
         surfaceView.setRenderer(engine)
 
+        val quality = getSharedPreferences("settings", MODE_PRIVATE).getInt("quality", 1)
+        engine.setQuality(quality)
+
         layoutForOrientation(resources.configuration.orientation)
 
         Thread {
             engine.initialize()
             runOnUiThread { surfaceView.onResume() }
         }.start()
+    }
+
+    private fun setupEdgeToEdge() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                )
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) setupEdgeToEdge()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
