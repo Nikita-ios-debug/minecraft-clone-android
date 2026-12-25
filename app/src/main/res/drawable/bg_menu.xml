@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Небо (верхняя часть) -->
+    <item android:top="0dp" android:bottom="0dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#1B2A4A"
+                android:centerColor="#3A6EA5"
+                android:endColor="#7FB3E0"
+                android:angle="270" />
+        </shape>
+    </item>
+
+    <!-- Земля (нижняя часть, 40% высоты) -->
+    <item android:top="0dp" android:bottom="0dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#2F6B2A"
+                android:endColor="#1A3A18"
+                android:angle="270" />
+        </shape>
+    </item>
+
+</layer-list>
