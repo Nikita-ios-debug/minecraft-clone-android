@@ -6,6 +6,9 @@
     <string name="menu_play">▶  Играть</string>
     <string name="menu_reset">⟳  Сброс мира</string>
     <string name="menu_quit">✕  Выход</string>
-    <string name="menu_version">v4.0</string>
+    <string name="menu_quality_low">Качество: Низкое</string>
+    <string name="menu_quality_medium">Качество: Среднее</string>
+    <string name="menu_quality_high">Качество: Высокое</string>
+    <string name="menu_version">v6.0</string>
     <string name="menu_credits">© Nikita-ios-debug</string>
 </resources>
