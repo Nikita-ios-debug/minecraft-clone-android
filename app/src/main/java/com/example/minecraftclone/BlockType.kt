@@ -32,7 +32,7 @@ enum class BlockType(val id: Int, val displayName: String) {
         AIR -> Color.TRANSPARENT
         GRASS -> Color.rgb(76, 175, 80)
         DIRT -> Color.rgb(121, 85, 56)
-        STONE -> Color.rgb(140, 140, 140)
+        STONE -> Color.rgb(130, 130, 135)
         WOOD -> Color.rgb(109, 76, 45)
         LEAVES -> Color.rgb(56, 142, 60)
         SAND -> Color.rgb(238, 224, 170)
@@ -49,106 +49,164 @@ enum class BlockType(val id: Int, val displayName: String) {
     }
 
     fun generateTextureBytes(): ByteArray {
-        val size = 32
+        val size = 64
         val pixels = IntArray(size * size)
         val base = baseColor()
         val r0 = Color.red(base)
         val g0 = Color.green(base)
         val b0 = Color.blue(base)
         val a0 = Color.alpha(base)
-        val rnd = java.util.Random(id.toLong() * 12345)
+        val rnd = java.util.Random(id.toLong() * 987654321L)
 
-        for (i in 0 until size * size) {
-            val n = (rnd.nextFloat() - 0.5f) * 0.22f
-            val r = (r0 * (1f + n)).toInt().coerceIn(0, 255)
-            val g = (g0 * (1f + n)).toInt().coerceIn(0, 255)
-            val b = (b0 * (1f + n)).toInt().coerceIn(0, 255)
-            pixels[i] = Color.argb(a0, r, g, b)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val n1 = (rnd.nextFloat() - 0.5f) * 0.28f
+                val n2 = (Math.sin(x * 0.4 + y * 0.3) * 0.08).toFloat()
+                val n = n1 + n2
+                val r = (r0 * (1f + n)).toInt().coerceIn(0, 255)
+                val g = (g0 * (1f + n)).toInt().coerceIn(0, 255)
+                val b = (b0 * (1f + n)).toInt().coerceIn(0, 255)
+                pixels[y * size + x] = Color.argb(a0, r, g, b)
+            }
         }
 
         when (this) {
             GRASS -> {
                 for (y in 0 until size) for (x in 0 until size) {
-                    if (y > size * 0.7f) {
+                    if (y > size * 0.65f) {
                         val c = Color.rgb(121, 85, 56)
-                        val n = (rnd.nextFloat() - 0.5f) * 0.2f
+                        val n = (rnd.nextFloat() - 0.5f) * 0.3f
                         pixels[y * size + x] = Color.argb(255,
                             (Color.red(c) * (1 + n)).toInt().coerceIn(0, 255),
                             (Color.green(c) * (1 + n)).toInt().coerceIn(0, 255),
                             (Color.blue(c) * (1 + n)).toInt().coerceIn(0, 255))
+                    } else if (y > size * 0.55f) {
+                        if (rnd.nextFloat() > 0.5f) pixels[y * size + x] = Color.rgb(60, 140, 60)
+                    } else {
+                        if (rnd.nextFloat() > 0.85f) pixels[y * size + x] = Color.rgb(110, 200, 90)
+                        else if (rnd.nextFloat() > 0.9f) pixels[y * size + x] = Color.rgb(40, 100, 40)
+                    }
+                }
+            }
+            DIRT -> {
+                for (i in 0 until 200) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    pixels[y * size + x] = if (rnd.nextBoolean()) Color.rgb(80, 55, 35) else Color.rgb(150, 110, 75)
+                }
+            }
+            STONE -> {
+                for (i in 0 until 5) {
+                    var x = rnd.nextInt(size); var y = rnd.nextInt(size)
+                    for (s in 0 until 15) {
+                        if (x in 0 until size && y in 0 until size) pixels[y * size + x] = Color.rgb(90, 90, 95)
+                        x += rnd.nextInt(3) - 1; y += rnd.nextInt(3) - 1
+                    }
+                }
+                for (i in 0 until 100) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    pixels[y * size + x] = Color.rgb(170, 170, 175)
+                }
+            }
+            WOOD -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    if (x % 8 == 2 || x % 8 == 6) pixels[y * size + x] = Color.rgb(60, 40, 20)
+                    else if (x % 8 == 0) pixels[y * size + x] = Color.rgb(140, 100, 65)
+                }
+                for (i in 0 until 3) {
+                    val cx = rnd.nextInt(size); val cy = rnd.nextInt(size)
+                    for (dx in -2..2) for (dy in -2..2) {
+                        val px = cx + dx; val py = cy + dy
+                        if (px in 0 until size && py in 0 until size && dx * dx + dy * dy <= 4)
+                            pixels[py * size + px] = Color.rgb(50, 30, 15)
+                    }
+                }
+            }
+            LEAVES -> {
+                for (i in 0 until 400) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    pixels[y * size + x] = when (rnd.nextInt(4)) {
+                        0 -> Color.rgb(30, 90, 30)
+                        1 -> Color.rgb(80, 160, 70)
+                        2 -> Color.rgb(40, 110, 40)
+                        else -> Color.rgb(100, 180, 80)
+                    }
+                }
+                for (i in 0 until 50) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    pixels[y * size + x] = Color.argb(0, 0, 0, 0)
+                }
+            }
+            SAND -> {
+                for (i in 0 until 600) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    pixels[y * size + x] = if (rnd.nextBoolean()) Color.rgb(255, 240, 190) else Color.rgb(210, 195, 145)
+                }
+            }
+            WATER -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val wave = Math.sin(x * 0.3 + y * 0.5) * 0.15f + Math.cos(x * 0.2 - y * 0.4) * 0.1f
+                    pixels[y * size + x] = Color.argb(200,
+                        (64 + 100 * wave).toInt().coerceIn(0, 255),
+                        (140 + 100 * wave).toInt().coerceIn(0, 255),
+                        (235 + 50 * wave).toInt().coerceIn(0, 255))
+                }
+                for (i in 0 until 30) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    pixels[y * size + x] = Color.argb(255, 200, 230, 255)
+                }
+            }
+            GLASS -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    pixels[y * size + x] = when {
+                        x == 0 || y == 0 || x == size - 1 || y == size - 1 -> Color.argb(255, 150, 220, 240)
+                        (x + y) % 16 == 0 -> Color.argb(120, 220, 245, 255)
+                        else -> Color.argb(60, 180, 230, 255)
                     }
                 }
             }
             BRICK -> {
                 for (y in 0 until size) for (x in 0 until size) {
-                    if (y % 8 == 0 || (x + (y / 8) * 8) % 16 == 0) {
-                        pixels[y * size + x] = Color.rgb(90, 40, 30)
-                    }
+                    if (y % 16 == 0) pixels[y * size + x] = Color.rgb(90, 40, 30)
+                    else if ((x + (y / 16) * 16) % 32 == 0) pixels[y * size + x] = Color.rgb(90, 40, 30)
                 }
             }
-            WOOD -> {
-                for (y in 0 until size) for (x in 0 until size) {
-                    if (x % 6 == 2) {
-                        pixels[y * size + x] = Color.rgb(60, 40, 20)
-                    }
-                }
+            SNOW -> {
+                for (i in 0 until 100) { val x = rnd.nextInt(size); val y = rnd.nextInt(size); pixels[y * size + x] = Color.rgb(255, 255, 255) }
+                for (i in 0 until 50) { val x = rnd.nextInt(size); val y = rnd.nextInt(size); pixels[y * size + x] = Color.rgb(200, 220, 240) }
             }
             COAL, IRON, GOLD, DIAMOND -> {
                 val colors = when (this) {
-                    COAL -> arrayOf(Color.rgb(30, 30, 30), Color.rgb(50, 50, 50))
-                    IRON -> arrayOf(Color.rgb(180, 140, 120), Color.rgb(230, 210, 200))
+                    COAL -> arrayOf(Color.rgb(30, 30, 30), Color.rgb(60, 60, 60))
+                    IRON -> arrayOf(Color.rgb(180, 140, 120), Color.rgb(240, 220, 200))
                     GOLD -> arrayOf(Color.rgb(200, 160, 40), Color.rgb(255, 240, 150))
                     DIAMOND -> arrayOf(Color.rgb(60, 200, 210), Color.rgb(200, 255, 255))
                     else -> arrayOf(Color.WHITE, Color.WHITE)
                 }
-                for (i in 0 until 80) {
-                    val x = rnd.nextInt(size)
-                    val y = rnd.nextInt(size)
-                    pixels[y * size + x] = colors[rnd.nextInt(colors.size)]
-                }
-            }
-            LEAVES -> {
-                for (i in 0 until 100) {
-                    val x = rnd.nextInt(size)
-                    val y = rnd.nextInt(size)
-                    pixels[y * size + x] = Color.argb(255, 30, 90, 30)
+                for (i in 0 until 15) {
+                    val cx = rnd.nextInt(size); val cy = rnd.nextInt(size)
+                    val r = 2 + rnd.nextInt(2)
+                    for (dx in -r..r) for (dy in -r..r) {
+                        val px = cx + dx; val py = cy + dy
+                        if (px in 0 until size && py in 0 until size && dx * dx + dy * dy <= r * r)
+                            pixels[py * size + px] = colors[rnd.nextInt(colors.size)]
+                    }
                 }
             }
             SANDSTONE -> {
                 for (y in 0 until size) for (x in 0 until size) {
-                    if (y % 4 == 0) {
-                        pixels[y * size + x] = Color.rgb(190, 175, 130)
-                    }
+                    if (y % 8 == 0) pixels[y * size + x] = Color.rgb(190, 175, 130)
+                    else if (y % 8 == 4) pixels[y * size + x] = Color.rgb(240, 225, 180)
                 }
             }
             TALL_GRASS -> {
                 for (y in 0 until size) for (x in 0 until size) {
-                    val isBlade = (x % 4 == 1) && (y > 4)
-                    pixels[y * size + x] = if (isBlade) {
-                        Color.argb(255, 70, 170, 60)
-                    } else {
-                        Color.argb(0, 0, 0, 0)
+                    val isBlade = (x % 6 in 1..2) && (y > 6)
+                    val isTip = (x % 6 in 1..2) && (y in 6..10)
+                    pixels[y * size + x] = when {
+                        isTip -> Color.argb(255, 110, 210, 90)
+                        isBlade -> Color.argb(255, 70, 170, 60)
+                        else -> Color.argb(0, 0, 0, 0)
                     }
-                }
-            }
-            GLASS -> {
-                for (y in 0 until size) for (x in 0 until size) {
-                    if (x == 0 || y == 0 || x == size - 1 || y == size - 1) {
-                        pixels[y * size + x] = Color.argb(255, 150, 220, 240)
-                    } else if ((x == 2 && y == 2) || (x == size - 3 && y == size - 3)) {
-                        pixels[y * size + x] = Color.argb(255, 255, 255, 255)
-                    } else {
-                        pixels[y * size + x] = Color.argb(60, 180, 230, 255)
-                    }
-                }
-            }
-            WATER -> {
-                for (y in 0 until size) for (x in 0 until size) {
-                    val wave = Math.sin(x * 0.5 + y * 0.3).toFloat() * 0.1f
-                    pixels[y * size + x] = Color.argb(200,
-                        (64 + 64 * wave).toInt().coerceIn(0, 255),
-                        (140 + 64 * wave).toInt().coerceIn(0, 255),
-                        (235 + 64 * wave).toInt().coerceIn(0, 255))
                 }
             }
             else -> {}
