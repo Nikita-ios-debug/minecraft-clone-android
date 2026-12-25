@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Minecraft Clone</string>
+    <string name="app_name">BlockCraft</string>
+    <string name="menu_title">BLOCKCRAFT</string>
+    <string name="menu_subtitle">Voxel Sandbox</string>
+    <string name="menu_play">Начать</string>
+    <string name="menu_reset">Сброс мира</string>
+    <string name="menu_quit">Выход</string>
+    <string name="menu_version">v3.0</string>
+    <string name="menu_credits">© Nikita-ios-debug</string>
 </resources>
