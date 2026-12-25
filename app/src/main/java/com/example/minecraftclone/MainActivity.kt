@@ -15,6 +15,7 @@ class MainActivity : Activity() {
     private lateinit var joystick: JoystickView
     private lateinit var inventory: InventoryView
     private lateinit var hud: HudView
+    private var runActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,21 +52,34 @@ class MainActivity : Activity() {
         hud.isClickable = false
         hud.isFocusable = false
 
-        val buttonSize = 200
+        val buttonSize = 180
         val jumpBtn = makeButton("⤒") { engine.player.jump(); SoundManager.playJump() }
         val jumpParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        jumpParams.setMargins(0, 0, 40, 300)
+        jumpParams.setMargins(0, 0, 40, 280)
         root.addView(jumpBtn, jumpParams)
 
         val breakBtn = makeButton("⛏") { engine.breakBlock() }
         val breakParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        breakParams.setMargins(0, 0, 40, 520)
+        breakParams.setMargins(0, 0, 40, 480)
         root.addView(breakBtn, breakParams)
 
         val placeBtn = makeButton("🧱") { engine.placeBlock() }
         val placeParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        placeParams.setMargins(0, 0, 260, 300)
+        placeParams.setMargins(0, 0, 230, 280)
         root.addView(placeBtn, placeParams)
+
+        val runBtn = makeButton("🏃") {
+            runActive = !runActive
+            engine.setRunMode(runActive)
+        }
+        val runParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
+        runParams.setMargins(0, 60, 40, 0)
+        root.addView(runBtn, runParams)
+
+        val homeBtn = makeButton("🏠") { engine.teleportToSpawn() }
+        val homeParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
+        homeParams.setMargins(0, 260, 40, 0)
+        root.addView(homeBtn, homeParams)
 
         val crosshair = TextView(this).apply {
             text = "+"
