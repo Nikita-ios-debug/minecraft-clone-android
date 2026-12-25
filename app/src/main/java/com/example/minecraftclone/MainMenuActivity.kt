@@ -28,7 +28,7 @@ class MainMenuActivity : Activity() {
         btnReset.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Сброс мира")
-                .setMessage("Удалить сохранение? Мир будет сгенерирован заново (новый seed).")
+                .setMessage("Удалить сохранение? Мир будет сгенерирован заново.")
                 .setPositiveButton("Сбросить") { _, _ ->
                     getSharedPreferences("minecraft_save_v2", MODE_PRIVATE).edit().clear().apply()
                     Toast.makeText(this, "Мир сброшен", Toast.LENGTH_SHORT).show()
