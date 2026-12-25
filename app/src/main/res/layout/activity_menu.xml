@@ -1,79 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/menuRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#263B5E">
+    android:background="#1B2A4A">
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="220dp"
-        android:layout_gravity="top"
-        android:background="#5B8FD1" />
+    <!-- Декоративный куб-логотип (сверху по центру) -->
+    <ImageView
+        android:id="@+id/logoImage"
+        android:layout_width="140dp"
+        android:layout_height="140dp"
+        android:layout_gravity="center_horizontal|top"
+        android:layout_marginTop="40dp"
+        android:src="@drawable/ic_launcher"
+        android:contentDescription="@string/app_name" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="240dp"
-        android:layout_gravity="bottom"
-        android:background="#2F6B2A" />
-
+    <!-- Заголовок -->
     <TextView
         android:id="@+id/titleText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal|top"
-        android:layout_marginTop="60dp"
+        android:layout_marginTop="190dp"
         android:text="@string/menu_title"
         android:textColor="#FFFFFF"
-        android:textSize="56sp"
+        android:textSize="52sp"
         android:textStyle="bold"
+        android:letterSpacing="0.05"
         android:shadowColor="#000000"
         android:shadowDx="4"
         android:shadowDy="4"
-        android:shadowRadius="2" />
+        android:shadowRadius="4" />
 
+    <!-- Подзаголовок -->
     <TextView
         android:id="@+id/subtitleText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal|top"
-        android:layout_marginTop="130dp"
+        android:layout_marginTop="256dp"
         android:text="@string/menu_subtitle"
-        android:textColor="#E0E0E0"
-        android:textSize="16sp" />
+        android:textColor="#CFE3FF"
+        android:textSize="16sp"
+        android:letterSpacing="0.15" />
 
+    <!-- Панель кнопок -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="300dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:layout_marginTop="40dp"
         android:orientation="vertical"
-        android:gravity="center_horizontal">
+        android:gravity="center_horizontal"
+        android:padding="18dp"
+        android:background="#AA0F1A2E">
 
         <Button
             android:id="@+id/btnPlay"
-            android:layout_width="260dp"
-            android:layout_height="60dp"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
             android:text="@string/menu_play"
             android:textSize="22sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/btn_play"
+            android:stateListAnimator="@null" />
 
         <Button
             android:id="@+id/btnReset"
-            android:layout_width="260dp"
-            android:layout_height="60dp"
-            android:layout_marginTop="16dp"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
             android:text="@string/menu_reset"
-            android:textSize="20sp" />
+            android:textSize="18sp"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/btn_secondary"
+            android:stateListAnimator="@null" />
 
         <Button
             android:id="@+id/btnQuit"
-            android:layout_width="260dp"
-            android:layout_height="60dp"
-            android:layout_marginTop="16dp"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
             android:text="@string/menu_quit"
-            android:textSize="20sp" />
+            android:textSize="18sp"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/btn_secondary"
+            android:stateListAnimator="@null" />
 
     </LinearLayout>
 
+    <!-- Версия -->
     <TextView
         android:id="@+id/versionText"
         android:layout_width="wrap_content"
@@ -82,8 +99,10 @@
         android:layout_margin="16dp"
         android:text="@string/menu_version"
         android:textColor="#FFFFFF"
-        android:textSize="14sp" />
+        android:textSize="14sp"
+        android:alpha="0.8" />
 
+    <!-- Подпись -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -91,6 +110,7 @@
         android:layout_margin="16dp"
         android:text="@string/menu_credits"
         android:textColor="#FFFFFF"
-        android:textSize="14sp" />
+        android:textSize="14sp"
+        android:alpha="0.8" />
 
 </FrameLayout>
