@@ -1,9 +1,11 @@
 package com.example.minecraftclone
 
+import android.app.ActivityManager
 import android.content.Context
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.util.Log
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -21,13 +23,14 @@ class GameEngine(
     lateinit var dayNight: DayNightCycle
     var seed: Int = 0
 
+    @Volatile
     private var lookJoystick: JoystickView? = null
     var blockCounts: IntArray = IntArray(BlockType.values().size) { 0 }
 
     private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
     private val pendingChunks = HashSet<ChunkKey>()
     private val buildQueue = ArrayDeque<ChunkKey>()
-    private val renderDistance = 4
+    private var renderDistance = 4
 
     private var program = 0
     private var attribPos = 0
@@ -57,9 +60,35 @@ class GameEngine(
     private var currentFps = 60
     private var runMode = false
 
+    var qualityLevel = 1
+    private var lowQualityMode = false
+
     fun setLookJoystick(j: JoystickView) { lookJoystick = j }
 
+    fun setQuality(level: Int) {
+        qualityLevel = level.coerceIn(0, 2)
+        renderDistance = when (qualityLevel) {
+            0 -> 3
+            1 -> 4
+            else -> 6
+        }
+        lowQualityMode = qualityLevel == 0
+    }
+
     fun initialize() {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(mi)
+        val totalMemMB = mi.totalMem / (1024 * 1024)
+        if (totalMemMB < 2048) {
+            setQuality(0)
+            Log.w("GameEngine", "Low memory device ($totalMemMB MB) — Low quality")
+        } else if (totalMemMB < 4096) {
+            setQuality(1)
+        } else {
+            setQuality(2)
+        }
+
         seed = (0..999999).random()
 
         var savedPos: FloatArray? = null
@@ -107,25 +136,39 @@ class GameEngine(
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES30.glClearColor(0.55f, 0.75f, 1.0f, 1.0f)
-        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
-        GLES30.glEnable(GLES30.GL_CULL_FACE)
-        GLES30.glCullFace(GLES30.GL_BACK)
+        try {
+            val version = GLES30.glGetString(GLES30.GL_VERSION) ?: "unknown"
+            Log.i("GameEngine", "OpenGL ES version: $version")
 
-        program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
-        attribPos = GLES30.glGetAttribLocation(program, "aPos")
-        attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
-        attribUV = GLES30.glGetAttribLocation(program, "aUV")
-        attribAO = GLES30.glGetAttribLocation(program, "aAO")
-        uMVP = GLES30.glGetUniformLocation(program, "uMVP")
-        uLightDir = GLES30.glGetUniformLocation(program, "uLightDir")
-        uLightColor = GLES30.glGetUniformLocation(program, "uLightColor")
-        uAmbient = GLES30.glGetUniformLocation(program, "uAmbient")
-        uFogColor = GLES30.glGetUniformLocation(program, "uFogColor")
-        uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
-        uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
-        uUnderwater = GLES30.glGetUniformLocation(program, "uUnderwater")
-        uTime = GLES30.glGetUniformLocation(program, "uTime")
+            GLES30.glClearColor(0.55f, 0.75f, 1.0f, 1.0f)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
+            GLES30.glCullFace(GLES30.GL_BACK)
+
+            program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+            if (program == 0) {
+                Log.e("GameEngine", "Failed to create shader program")
+                lowQualityMode = true
+                return
+            }
+
+            attribPos = GLES30.glGetAttribLocation(program, "aPos")
+            attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
+            attribUV = GLES30.glGetAttribLocation(program, "aUV")
+            attribAO = GLES30.glGetAttribLocation(program, "aAO")
+            uMVP = GLES30.glGetUniformLocation(program, "uMVP")
+            uLightDir = GLES30.glGetUniformLocation(program, "uLightDir")
+            uLightColor = GLES30.glGetUniformLocation(program, "uLightColor")
+            uAmbient = GLES30.glGetUniformLocation(program, "uAmbient")
+            uFogColor = GLES30.glGetUniformLocation(program, "uFogColor")
+            uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
+            uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
+            uUnderwater = GLES30.glGetUniformLocation(program, "uUnderwater")
+            uTime = GLES30.glGetUniformLocation(program, "uTime")
+        } catch (e: Exception) {
+            Log.e("GameEngine", "onSurfaceCreated error: ${e.message}")
+            lowQualityMode = true
+        }
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -134,64 +177,70 @@ class GameEngine(
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        val now = System.currentTimeMillis()
-        val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
-        lastTime = now
+        try {
+            val now = System.currentTimeMillis()
+            val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
+            lastTime = now
 
-        update(dt)
+            update(dt)
 
-        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
-        val eye = player.eyePos()
-        val fwd = player.forwardVector()
-        Matrix.setLookAtM(viewMatrix, 0, eye[0], eye[1], eye[2],
-            eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2], 0f, 1f, 0f)
-        Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+            if (program == 0) return
 
-        GLES30.glUseProgram(program)
-        GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
-        GLES30.glUniform1f(uTime, ((now - startTime) % 100000).toFloat() / 1000f)
+            val eye = player.eyePos()
+            val fwd = player.forwardVector()
+            Matrix.setLookAtM(viewMatrix, 0, eye[0], eye[1], eye[2],
+                eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2], 0f, 1f, 0f)
+            Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        val ld = dayNight.sunDirection()
-        GLES30.glUniform3f(uLightDir, ld[0], ld[1], ld[2])
-        val lc = dayNight.sunColor()
-        GLES30.glUniform3f(uLightColor, lc[0], lc[1], lc[2])
-        GLES30.glUniform1f(uAmbient, 0.3f + dayNight.dayFactor() * 0.3f)
+            GLES30.glUseProgram(program)
+            GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
+            GLES30.glUniform1f(uTime, ((now - startTime) % 100000).toFloat() / 1000f)
 
-        if (player.inWater) {
-            GLES30.glUniform3f(uFogColor, 0.1f, 0.3f, 0.6f)
-            GLES30.glUniform1f(uFogStart, 2f)
-            GLES30.glUniform1f(uFogEnd, 12f)
-            GLES30.glUniform1f(uUnderwater, 1f)
-        } else {
-            GLES30.glUniform3f(uFogColor, 0.7f, 0.8f, 0.95f)
-            GLES30.glUniform1f(uFogStart, 35f)
-            GLES30.glUniform1f(uFogEnd, 70f)
-            GLES30.glUniform1f(uUnderwater, 0f)
-        }
+            val ld = dayNight.sunDirection()
+            GLES30.glUniform3f(uLightDir, ld[0], ld[1], ld[2])
+            val lc = dayNight.sunColor()
+            GLES30.glUniform3f(uLightColor, lc[0], lc[1], lc[2])
+            GLES30.glUniform1f(uAmbient, 0.3f + dayNight.dayFactor() * 0.3f)
 
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-
-        for ((_, meshes) in loadedChunks) {
-            for (mesh in meshes) {
-                if (!mesh.uploaded) mesh.uploadToGL()
-                if (mesh.type.isTransparent) GLES30.glDisable(GLES30.GL_CULL_FACE)
-                else GLES30.glEnable(GLES30.GL_CULL_FACE)
-                mesh.draw(attribPos, attribNorm, attribUV, attribAO)
+            if (player.inWater) {
+                GLES30.glUniform3f(uFogColor, 0.1f, 0.3f, 0.6f)
+                GLES30.glUniform1f(uFogStart, 2f)
+                GLES30.glUniform1f(uFogEnd, 12f)
+                GLES30.glUniform1f(uUnderwater, 1f)
+            } else {
+                GLES30.glUniform3f(uFogColor, 0.7f, 0.8f, 0.95f)
+                GLES30.glUniform1f(uFogStart, 35f)
+                GLES30.glUniform1f(uFogEnd, 70f)
+                GLES30.glUniform1f(uUnderwater, 0f)
             }
-        }
 
-        fpsCounter++
-        if (now - lastFpsTime > 500) {
-            currentFps = (fpsCounter * 1000 / (now - lastFpsTime)).toInt()
-            fpsCounter = 0
-            lastFpsTime = now
-            val biome = generator.biomeMapper.biomeAt(player.x.toInt(), player.z.toInt())
-            surfaceView.post {
-                hud.update(player.x, player.y, player.z, dayNight.timeOfDay, biome,
-                    inventory.selectedType, currentFps, blockCounts[inventory.selectedType.id])
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+
+            for ((_, meshes) in loadedChunks) {
+                for (mesh in meshes) {
+                    if (!mesh.uploaded) mesh.uploadToGL()
+                    if (mesh.type.isTransparent) GLES30.glDisable(GLES30.GL_CULL_FACE)
+                    else GLES30.glEnable(GLES30.GL_CULL_FACE)
+                    mesh.draw(attribPos, attribNorm, attribUV, attribAO)
+                }
             }
+
+            fpsCounter++
+            if (now - lastFpsTime > 500) {
+                currentFps = (fpsCounter * 1000 / (now - lastFpsTime)).toInt()
+                fpsCounter = 0
+                lastFpsTime = now
+                val biome = generator.biomeMapper.biomeAt(player.x.toInt(), player.z.toInt())
+                surfaceView.post {
+                    hud.update(player.x, player.y, player.z, dayNight.timeOfDay, biome,
+                        inventory.selectedType, currentFps, blockCounts[inventory.selectedType.id])
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("GameEngine", "onDrawFrame error: ${e.message}")
         }
     }
 
@@ -203,7 +252,7 @@ class GameEngine(
 
         lookJoystick?.let { lj ->
             if (lj.magnitude > 0.05f) {
-                val sens = 0.04f
+                val sens = 0.03f
                 player.rotate(lj.vector[0] * sens, lj.vector[1] * sens)
             }
         }
@@ -364,6 +413,7 @@ class GameEngine(
     private fun createProgram(vs: String, fs: String): Int {
         val v = loadShader(GLES30.GL_VERTEX_SHADER, vs)
         val f = loadShader(GLES30.GL_FRAGMENT_SHADER, fs)
+        if (v == 0 || f == 0) return 0
         val p = GLES30.glCreateProgram()
         GLES30.glAttachShader(p, v)
         GLES30.glAttachShader(p, f)
@@ -377,6 +427,13 @@ class GameEngine(
         val sh = GLES30.glCreateShader(type)
         GLES30.glShaderSource(sh, src)
         GLES30.glCompileShader(sh)
+        val status = IntArray(1)
+        GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.e("GameEngine", "Shader compile error: ${GLES30.glGetShaderInfoLog(sh)}")
+            GLES30.glDeleteShader(sh)
+            return 0
+        }
         return sh
     }
 
@@ -420,20 +477,13 @@ class GameEngine(
             out vec4 outColor;
             void main() {
                 vec3 n = normalize(vNorm);
-                float diff = max(dot(n, normalize(uLightDir)), 0.0);
+                vec3 l = normalize(uLightDir);
+                float diff = max(dot(n, l), 0.0);
+
+                vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
+                vec3 halfVec = normalize(l + viewDir);
+                float spec = pow(max(dot(n, halfVec), 0.0), 32.0);
+
                 vec2 uv = vUV;
                 uv.x += sin(uTime * 2.0 + vUV.y * 6.0) * 0.02;
-                uv.y += cos(uTime * 2.0 + vUV.x * 6.0) * 0.02;
-                vec4 base = texture(uTex, uv);
-                vec3 lit = base.rgb * (uAmbient + diff * uLightColor);
-                lit *= vAO;
-                if (uUnderwater > 0.5) {
-                    lit = mix(lit, vec3(0.1, 0.3, 0.6), 0.4);
-                }
-                float fog = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
-                vec3 final = mix(lit, uFogColor, fog);
-                outColor = vec4(final, base.a);
-            }
-        """
-    }
-}
+                uv.y += cos(uTime * 2.0 + vUV.x * 6.0)
