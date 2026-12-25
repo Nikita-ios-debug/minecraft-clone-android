@@ -21,7 +21,7 @@ class GameEngine(
     lateinit var dayNight: DayNightCycle
     var seed: Int = 0
 
-    // Счётчик блоков игрока
+    private var lookJoystick: JoystickView? = null
     var blockCounts: IntArray = IntArray(BlockType.values().size) { 0 }
 
     private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
@@ -33,6 +33,7 @@ class GameEngine(
     private var attribPos = 0
     private var attribNorm = 0
     private var attribUV = 0
+    private var attribAO = 0
     private var uMVP = 0
     private var uLightDir = 0
     private var uLightColor = 0
@@ -41,18 +42,22 @@ class GameEngine(
     private var uFogStart = 0
     private var uFogEnd = 0
     private var uUnderwater = 0
+    private var uTime = 0
 
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
     private var lastTime = System.currentTimeMillis()
+    private var startTime = System.currentTimeMillis()
     private var lastChunkUpdate = 0L
     private var lastSave = 0L
     private var fpsCounter = 0
     private var lastFpsTime = System.currentTimeMillis()
     private var currentFps = 60
     private var runMode = false
+
+    fun setLookJoystick(j: JoystickView) { lookJoystick = j }
 
     fun initialize() {
         seed = (0..999999).random()
@@ -74,12 +79,14 @@ class GameEngine(
         dayNight = DayNightCycle()
 
         val sp = savedPos
-        if (sp != null) {
-            player.spawn(sp[0], sp[1], sp[2])
-        } else {
-            val y = generator.surfaceHeight(0, 0) + 2
-            player.spawn(0f, y.toFloat(), 0f)
-        }
+        if (sp != null) player.spawn(sp[0], sp[1], sp[2])
+        else player.spawn(0f, (generator.surfaceHeight(0, 0) + 2).toFloat(), 0f)
+
+        blockCounts[BlockType.GRASS.id] = 64
+        blockCounts[BlockType.DIRT.id] = 32
+        blockCounts[BlockType.STONE.id] = 32
+        blockCounts[BlockType.WOOD.id] = 16
+        blockCounts[BlockType.GLASS.id] = 8
     }
 
     fun setRunMode(run: Boolean) { runMode = run }
@@ -91,14 +98,12 @@ class GameEngine(
         loadedChunks.clear()
         pendingChunks.clear()
         buildQueue.clear()
-        val y = generator.surfaceHeight(0, 0) + 2
-        player.spawn(0f, y.toFloat(), 0f)
+        player.spawn(0f, (generator.surfaceHeight(0, 0) + 2).toFloat(), 0f)
         SaveManager.save(context, world, player, inventory.selectedType, seed)
     }
 
     fun teleportToSpawn() {
-        val y = generator.surfaceHeight(0, 0) + 2
-        player.spawn(0f, y.toFloat(), 0f)
+        player.spawn(0f, (generator.surfaceHeight(0, 0) + 2).toFloat(), 0f)
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -111,6 +116,7 @@ class GameEngine(
         attribPos = GLES30.glGetAttribLocation(program, "aPos")
         attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
         attribUV = GLES30.glGetAttribLocation(program, "aUV")
+        attribAO = GLES30.glGetAttribLocation(program, "aAO")
         uMVP = GLES30.glGetUniformLocation(program, "uMVP")
         uLightDir = GLES30.glGetUniformLocation(program, "uLightDir")
         uLightColor = GLES30.glGetUniformLocation(program, "uLightColor")
@@ -119,12 +125,12 @@ class GameEngine(
         uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
         uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
         uUnderwater = GLES30.glGetUniformLocation(program, "uUnderwater")
+        uTime = GLES30.glGetUniformLocation(program, "uTime")
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES30.glViewport(0, 0, width, height)
-        val aspect = width.toFloat() / height.toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 75f, aspect, 0.1f, 150f)
+        Matrix.perspectiveM(projMatrix, 0, 75f, width.toFloat() / height.toFloat(), 0.1f, 150f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -139,12 +145,12 @@ class GameEngine(
         val eye = player.eyePos()
         val fwd = player.forwardVector()
         Matrix.setLookAtM(viewMatrix, 0, eye[0], eye[1], eye[2],
-            eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2],
-            0f, 1f, 0f)
+            eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2], 0f, 1f, 0f)
         Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         GLES30.glUseProgram(program)
         GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
+        GLES30.glUniform1f(uTime, ((now - startTime) % 100000).toFloat() / 1000f)
 
         val ld = dayNight.sunDirection()
         GLES30.glUniform3f(uLightDir, ld[0], ld[1], ld[2])
@@ -170,12 +176,9 @@ class GameEngine(
         for ((_, meshes) in loadedChunks) {
             for (mesh in meshes) {
                 if (!mesh.uploaded) mesh.uploadToGL()
-                if (mesh.type.isTransparent) {
-                    GLES30.glDisable(GLES30.GL_CULL_FACE)
-                } else {
-                    GLES30.glEnable(GLES30.GL_CULL_FACE)
-                }
-                mesh.draw(attribPos, attribNorm, attribUV)
+                if (mesh.type.isTransparent) GLES30.glDisable(GLES30.GL_CULL_FACE)
+                else GLES30.glEnable(GLES30.GL_CULL_FACE)
+                mesh.draw(attribPos, attribNorm, attribUV, attribAO)
             }
         }
 
@@ -197,6 +200,14 @@ class GameEngine(
         val jz = joystick.vector[1]
         player.inWater = isInWater(player.x, player.y, player.z)
         player.move(jx, jz, runMode || joystick.magnitude > 0.9f)
+
+        lookJoystick?.let { lj ->
+            if (lj.magnitude > 0.05f) {
+                val sens = 0.04f
+                player.rotate(lj.vector[0] * sens, lj.vector[1] * sens)
+            }
+        }
+
         applyPhysics(dt)
         dayNight.update(dt)
 
@@ -209,9 +220,7 @@ class GameEngine(
         if (buildQueue.isNotEmpty()) {
             val key = buildQueue.removeFirst()
             pendingChunks.remove(key)
-            val renderer = ChunkRenderer(world)
-            val meshes = renderer.buildChunkMeshes(key)
-            loadedChunks[key] = meshes
+            loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
         }
 
         if (now - lastSave > 30000) {
@@ -220,9 +229,8 @@ class GameEngine(
         }
     }
 
-    private fun isInWater(px: Float, py: Float, pz: Float): Boolean {
-        return world.getBlock(BlockPosition(px.toInt(), (py + 0.5f).toInt(), pz.toInt())) == BlockType.WATER
-    }
+    private fun isInWater(px: Float, py: Float, pz: Float): Boolean =
+        world.getBlock(BlockPosition(px.toInt(), (py + 0.5f).toInt(), pz.toInt())) == BlockType.WATER
 
     private fun applyPhysics(dt: Float) {
         player.gravityStep(dt)
@@ -242,10 +250,8 @@ class GameEngine(
 
     private fun isColliding(px: Float, py: Float, pz: Float): Boolean {
         val r = 0.3f
-        val bottom = py
-        val top = py + 1.7f
         val minX = (px - r).toInt(); val maxX = (px + r).toInt()
-        val minY = bottom.toInt(); val maxY = top.toInt()
+        val minY = py.toInt(); val maxY = (py + 1.7f).toInt()
         val minZ = (pz - r).toInt(); val maxZ = (pz + r).toInt()
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
             if (world.getBlock(BlockPosition(x, y, z)).isSolid) return true
@@ -259,9 +265,7 @@ class GameEngine(
             for (dz in -renderDistance..renderDistance) {
                 val key = ChunkKey(pc.x + dx, pc.z + dz)
                 if (loadedChunks[key] == null && !pendingChunks.contains(key)) {
-                    if (world.blocksInChunk(key).isEmpty()) {
-                        generator.generateChunk(key, world)
-                    }
+                    if (world.blocksInChunk(key).isEmpty()) generator.generateChunk(key, world)
                     pendingChunks.add(key)
                     buildQueue.add(key)
                 }
@@ -311,8 +315,7 @@ class GameEngine(
         for (p in positions) {
             val key = world.chunkKey(p)
             if (loadedChunks.containsKey(key)) {
-                val renderer = ChunkRenderer(world)
-                loadedChunks[key] = renderer.buildChunkMeshes(key)
+                loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
             }
         }
     }
@@ -358,15 +361,15 @@ class GameEngine(
         SaveManager.save(context, world, player, inventory.selectedType, seed)
     }
 
-    private fun createProgram(vertexSrc: String, fragmentSrc: String): Int {
-        val vs = loadShader(GLES30.GL_VERTEX_SHADER, vertexSrc)
-        val fs = loadShader(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
+    private fun createProgram(vs: String, fs: String): Int {
+        val v = loadShader(GLES30.GL_VERTEX_SHADER, vs)
+        val f = loadShader(GLES30.GL_FRAGMENT_SHADER, fs)
         val p = GLES30.glCreateProgram()
-        GLES30.glAttachShader(p, vs)
-        GLES30.glAttachShader(p, fs)
+        GLES30.glAttachShader(p, v)
+        GLES30.glAttachShader(p, f)
         GLES30.glLinkProgram(p)
-        GLES30.glDeleteShader(vs)
-        GLES30.glDeleteShader(fs)
+        GLES30.glDeleteShader(v)
+        GLES30.glDeleteShader(f)
         return p
     }
 
@@ -383,15 +386,18 @@ class GameEngine(
             layout(location=0) in vec3 aPos;
             layout(location=1) in vec3 aNorm;
             layout(location=2) in vec2 aUV;
+            layout(location=3) in float aAO;
             uniform mat4 uMVP;
             out vec3 vNorm;
             out vec2 vUV;
             out float vDist;
+            out float vAO;
             void main() {
                 gl_Position = uMVP * vec4(aPos, 1.0);
                 vNorm = aNorm;
                 vUV = aUV;
                 vDist = -(uMVP * vec4(aPos, 1.0)).z;
+                vAO = aAO;
             }
         """
 
@@ -401,6 +407,7 @@ class GameEngine(
             in vec3 vNorm;
             in vec2 vUV;
             in float vDist;
+            in float vAO;
             uniform vec3 uLightDir;
             uniform vec3 uLightColor;
             uniform float uAmbient;
@@ -408,13 +415,18 @@ class GameEngine(
             uniform float uFogStart;
             uniform float uFogEnd;
             uniform float uUnderwater;
+            uniform float uTime;
             uniform sampler2D uTex;
             out vec4 outColor;
             void main() {
                 vec3 n = normalize(vNorm);
                 float diff = max(dot(n, normalize(uLightDir)), 0.0);
-                vec4 base = texture(uTex, vUV);
+                vec2 uv = vUV;
+                uv.x += sin(uTime * 2.0 + vUV.y * 6.0) * 0.02;
+                uv.y += cos(uTime * 2.0 + vUV.x * 6.0) * 0.02;
+                vec4 base = texture(uTex, uv);
                 vec3 lit = base.rgb * (uAmbient + diff * uLightColor);
+                lit *= vAO;
                 if (uUnderwater > 0.5) {
                     lit = mix(lit, vec3(0.1, 0.3, 0.6), 0.4);
                 }
