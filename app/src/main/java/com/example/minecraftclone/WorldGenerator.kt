@@ -286,4 +286,12 @@ class WorldGenerator(val seed: Int) {
         for (dx in -3..3 step 3) for (dz in -3..3 step 3) for (dy in 0..2) {
             world.setBlock(BlockType.WOOD, BlockPosition(cx + dx, baseH - 5 - dy, cz + dz), false)
         }
-        for (dx in -2..2) for (dz in -2..2
+        for (dx in -2..2) for (dz in -2..2) {
+            if (dx == 0 && dz == 0) continue
+            val y = baseH - 6
+            if (world.getBlock(BlockPosition(cx + dx, y, cz + dz)) == BlockType.STONE) {
+                world.setBlock(BlockType.IRON, BlockPosition(cx + dx, y, cz + dz), false)
+            }
+        }
+    }
+}
