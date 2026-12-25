@@ -4,21 +4,18 @@
     android:layout_height="match_parent"
     android:background="#263B5E">
 
-    <!-- Небо (верхняя часть) — фиксированная высота -->
     <View
         android:layout_width="match_parent"
         android:layout_height="220dp"
         android:layout_gravity="top"
         android:background="#5B8FD1" />
 
-    <!-- Земля (нижняя часть) -->
     <View
         android:layout_width="match_parent"
         android:layout_height="240dp"
         android:layout_gravity="bottom"
         android:background="#2F6B2A" />
 
-    <!-- Заголовок -->
     <TextView
         android:id="@+id/titleText"
         android:layout_width="wrap_content"
@@ -34,7 +31,6 @@
         android:shadowDy="4"
         android:shadowRadius="2" />
 
-    <!-- Подзаголовок -->
     <TextView
         android:id="@+id/subtitleText"
         android:layout_width="wrap_content"
@@ -45,7 +41,6 @@
         android:textColor="#E0E0E0"
         android:textSize="16sp" />
 
-    <!-- Кнопки в центре -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -79,7 +74,6 @@
 
     </LinearLayout>
 
-    <!-- Версия -->
     <TextView
         android:id="@+id/versionText"
         android:layout_width="wrap_content"
@@ -90,7 +84,6 @@
         android:textColor="#FFFFFF"
         android:textSize="14sp" />
 
-    <!-- Подпись -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
