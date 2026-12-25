@@ -486,4 +486,22 @@ class GameEngine(
 
                 vec2 uv = vUV;
                 uv.x += sin(uTime * 2.0 + vUV.y * 6.0) * 0.02;
-                uv.y += cos(uTime * 2.0 + vUV.x * 6.0)
+                uv.y += cos(uTime * 2.0 + vUV.x * 6.0) * 0.02;
+
+                vec4 base = texture(uTex, uv);
+                vec3 lit = base.rgb * (uAmbient + diff * uLightColor);
+                lit += vec3(1.0, 1.0, 1.0) * spec * 0.15;
+                lit *= vAO;
+                lit = (lit - 0.5) * 1.1 + 0.5;
+
+                if (uUnderwater > 0.5) {
+                    lit = mix(lit, vec3(0.1, 0.3, 0.6), 0.4);
+                }
+
+                float fog = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
+                vec3 final = mix(lit, uFogColor, fog);
+                outColor = vec4(final, base.a);
+            }
+        """
+    }
+}
