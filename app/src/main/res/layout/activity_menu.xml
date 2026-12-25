@@ -4,17 +4,17 @@
     android:layout_height="match_parent"
     android:background="#263B5E">
 
-    <!-- Небо (верхняя часть) -->
+    <!-- Небо (верхняя часть) — фиксированная высота -->
     <View
         android:layout_width="match_parent"
-        android:layout_height="45%"
+        android:layout_height="220dp"
         android:layout_gravity="top"
         android:background="#5B8FD1" />
 
     <!-- Земля (нижняя часть) -->
     <View
         android:layout_width="match_parent"
-        android:layout_height="55%"
+        android:layout_height="240dp"
         android:layout_gravity="bottom"
         android:background="#2F6B2A" />
 
