@@ -171,11 +171,12 @@ class ChunkRenderer(private val world: World) {
         val bytes = type.generateTextureBytes()
         val tex = IntArray(1)
         GLES30.glGenTextures(1, tex, 0)
+        if (tex[0] == 0) return 0
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA,
-            32, 32, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(bytes))
+            64, 64, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(bytes))
         return tex[0]
     }
 }
