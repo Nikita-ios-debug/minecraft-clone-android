@@ -1,6 +1,7 @@
 package com.example.minecraftclone
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -15,12 +16,18 @@ class MainActivity : Activity() {
     private lateinit var joystick: JoystickView
     private lateinit var inventory: InventoryView
     private lateinit var hud: HudView
+    private lateinit var root: FrameLayout
+    private lateinit var jumpBtn: Button
+    private lateinit var breakBtn: Button
+    private lateinit var placeBtn: Button
+    private lateinit var runBtn: Button
+    private lateinit var homeBtn: Button
     private var runActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = FrameLayout(this)
+        root = FrameLayout(this)
 
         surfaceView = GameSurfaceView(this)
         surfaceView.setEGLContextClientVersion(3)
@@ -31,55 +38,32 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT))
 
         joystick = JoystickView(this)
-        val jsSize = 400
-        val jsParams = FrameLayout.LayoutParams(jsSize, jsSize, Gravity.BOTTOM or Gravity.START)
-        jsParams.setMargins(40, 0, 0, 80)
-        root.addView(joystick, jsParams)
+        root.addView(joystick)
 
         inventory = InventoryView(this)
-        val invParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END)
-        invParams.setMargins(0, 0, 20, 20)
-        root.addView(inventory, invParams)
+        root.addView(inventory)
 
         hud = HudView(this)
-        val hudParams = FrameLayout.LayoutParams(
+        root.addView(hud, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT)
-        root.addView(hud, hudParams)
+            ViewGroup.LayoutParams.MATCH_PARENT))
         hud.isClickable = false
         hud.isFocusable = false
 
-        val buttonSize = 180
-        val jumpBtn = makeButton("⤒") { engine.player.jump(); SoundManager.playJump() }
-        val jumpParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        jumpParams.setMargins(0, 0, 40, 280)
-        root.addView(jumpBtn, jumpParams)
-
-        val breakBtn = makeButton("⛏") { engine.breakBlock() }
-        val breakParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        breakParams.setMargins(0, 0, 40, 480)
-        root.addView(breakBtn, breakParams)
-
-        val placeBtn = makeButton("🧱") { engine.placeBlock() }
-        val placeParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        placeParams.setMargins(0, 0, 230, 280)
-        root.addView(placeBtn, placeParams)
-
-        val runBtn = makeButton("🏃") {
+        jumpBtn = makeButton("⤒") { engine.player.jump(); SoundManager.playJump() }
+        breakBtn = makeButton("⛏") { engine.breakBlock() }
+        placeBtn = makeButton("🧱") { engine.placeBlock() }
+        runBtn = makeButton("🏃") {
             runActive = !runActive
             engine.setRunMode(runActive)
         }
-        val runParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
-        runParams.setMargins(0, 60, 40, 0)
-        root.addView(runBtn, runParams)
+        homeBtn = makeButton("🏠") { engine.teleportToSpawn() }
 
-        val homeBtn = makeButton("🏠") { engine.teleportToSpawn() }
-        val homeParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
-        homeParams.setMargins(0, 260, 40, 0)
-        root.addView(homeBtn, homeParams)
+        root.addView(jumpBtn)
+        root.addView(breakBtn)
+        root.addView(placeBtn)
+        root.addView(runBtn)
+        root.addView(homeBtn)
 
         val crosshair = TextView(this).apply {
             text = "+"
@@ -98,12 +82,73 @@ class MainActivity : Activity() {
         surfaceView.engine = engine
         surfaceView.setRenderer(engine)
 
+        layoutForOrientation(resources.configuration.orientation)
+
         Thread {
             engine.initialize()
             runOnUiThread {
                 surfaceView.onResume()
             }
         }.start()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        layoutForOrientation(newConfig.orientation)
+    }
+
+    private fun layoutForOrientation(orientation: Int) {
+        val w = resources.displayMetrics.widthPixels
+        val h = resources.displayMetrics.heightPixels
+        val shortSide = minOf(w, h)
+
+        val jsSize = (shortSide * 0.42f).toInt().coerceIn(240, 480)
+        val jsParams = FrameLayout.LayoutParams(jsSize, jsSize, Gravity.BOTTOM or Gravity.START)
+        jsParams.setMargins(40, 0, 0, 60)
+        joystick.layoutParams = jsParams
+
+        val invParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END)
+        invParams.setMargins(0, 0, 20, 20)
+        inventory.layoutParams = invParams
+
+        val buttonSize = (shortSide * 0.16f).toInt().coerceIn(110, 200)
+        val margin = 30
+
+        val jumpParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
+        jumpParams.setMargins(0, 0, margin, (buttonSize * 1.4f).toInt() + margin)
+        jumpBtn.layoutParams = jumpParams
+
+        val breakParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
+        breakParams.setMargins(0, 0, margin, (buttonSize * 2.6f).toInt() + margin)
+        breakBtn.layoutParams = breakParams
+
+        val placeParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
+        placeParams.setMargins(0, 0, (buttonSize * 1.3f).toInt() + margin, (buttonSize * 1.4f).toInt() + margin)
+        placeBtn.layoutParams = placeParams
+
+        val topY = 80
+        val runParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
+        runParams.setMargins(0, topY, margin, 0)
+        runBtn.layoutParams = runParams
+
+        val homeParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
+        homeParams.setMargins(0, topY + buttonSize + 20, margin, 0)
+        homeBtn.layoutParams = homeParams
+
+        hud.post { hud.invalidate() }
+        joystick.requestLayout()
+        inventory.requestLayout()
+        jumpBtn.requestLayout()
+        breakBtn.requestLayout()
+        placeBtn.requestLayout()
+        runBtn.requestLayout()
+        homeBtn.requestLayout()
+        root.requestLayout()
+
+        _ = orientation
     }
 
     private fun makeButton(text: String, onClick: () -> Unit): Button {
