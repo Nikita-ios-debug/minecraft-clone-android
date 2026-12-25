@@ -26,37 +26,31 @@ class ChunkRenderer(private val world: World) {
             GLES30.glGenBuffers(1, va, 0)
             vbo = va[0]
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
-            GLES30.glBufferData(
-                GLES30.GL_ARRAY_BUFFER,
-                vertexBuffer.capacity() * 4,
-                vertexBuffer,
-                GLES30.GL_STATIC_DRAW
-            )
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,
+                vertexBuffer.capacity() * 4, vertexBuffer, GLES30.GL_STATIC_DRAW)
 
             val ia = IntArray(1)
             GLES30.glGenBuffers(1, ia, 0)
             ibo = ia[0]
             GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibo)
-            GLES30.glBufferData(
-                GLES30.GL_ELEMENT_ARRAY_BUFFER,
-                indexBuffer.capacity() * 2,
-                indexBuffer,
-                GLES30.GL_STATIC_DRAW
-            )
+            GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER,
+                indexBuffer.capacity() * 2, indexBuffer, GLES30.GL_STATIC_DRAW)
 
             textureId = uploadTexture(type)
             uploaded = true
         }
 
-        fun draw(attribPos: Int, attribNorm: Int, attribUV: Int) {
+        fun draw(attribPos: Int, attribNorm: Int, attribUV: Int, attribAO: Int) {
             if (!uploaded) return
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
             GLES30.glEnableVertexAttribArray(attribPos)
-            GLES30.glVertexAttribPointer(attribPos, 3, GLES30.GL_FLOAT, false, 32, 0)
+            GLES30.glVertexAttribPointer(attribPos, 3, GLES30.GL_FLOAT, false, 36, 0)
             GLES30.glEnableVertexAttribArray(attribNorm)
-            GLES30.glVertexAttribPointer(attribNorm, 3, GLES30.GL_FLOAT, false, 32, 12)
+            GLES30.glVertexAttribPointer(attribNorm, 3, GLES30.GL_FLOAT, false, 36, 12)
             GLES30.glEnableVertexAttribArray(attribUV)
-            GLES30.glVertexAttribPointer(attribUV, 2, GLES30.GL_FLOAT, false, 32, 24)
+            GLES30.glVertexAttribPointer(attribUV, 2, GLES30.GL_FLOAT, false, 36, 24)
+            GLES30.glEnableVertexAttribArray(attribAO)
+            GLES30.glVertexAttribPointer(attribAO, 1, GLES30.GL_FLOAT, false, 36, 32)
 
             GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibo)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -77,7 +71,7 @@ class ChunkRenderer(private val world: World) {
     }
 
     private fun buildMeshForType(type: BlockType, positions: List<BlockPosition>): MeshData {
-        val verts = ArrayList<Float>(positions.size * 6 * 8)
+        val verts = ArrayList<Float>(positions.size * 6 * 9)
         val idx = ArrayList<Short>(positions.size * 6 * 6)
 
         for (p in positions) {
@@ -85,48 +79,38 @@ class ChunkRenderer(private val world: World) {
             val cy = p.y.toFloat()
             val cz = p.z.toFloat()
             val h = 0.5f
+            val ao = floatArrayOf(1f, 1f, 1f, 1f)
 
             if (shouldRender(p.add(1, 0, 0), type)) {
                 addQuad(verts, idx, cx + h, cy - h, cz - h,
-                    cx + h, cy - h, cz + h,
-                    cx + h, cy + h, cz + h,
-                    cx + h, cy + h, cz - h,
-                    1f, 0f, 0f)
+                    cx + h, cy - h, cz + h, cx + h, cy + h, cz + h, cx + h, cy + h, cz - h,
+                    1f, 0f, 0f, ao)
             }
             if (shouldRender(p.add(-1, 0, 0), type)) {
                 addQuad(verts, idx, cx - h, cy - h, cz + h,
-                    cx - h, cy - h, cz - h,
-                    cx - h, cy + h, cz - h,
-                    cx - h, cy + h, cz + h,
-                    -1f, 0f, 0f)
+                    cx - h, cy - h, cz - h, cx - h, cy + h, cz - h, cx - h, cy + h, cz + h,
+                    -1f, 0f, 0f, ao)
             }
             if (shouldRender(p.add(0, 1, 0), type)) {
                 addQuad(verts, idx, cx - h, cy + h, cz - h,
-                    cx - h, cy + h, cz + h,
-                    cx + h, cy + h, cz + h,
-                    cx + h, cy + h, cz - h,
-                    0f, 1f, 0f)
+                    cx - h, cy + h, cz + h, cx + h, cy + h, cz + h, cx + h, cy + h, cz - h,
+                    0f, 1f, 0f, ao)
             }
             if (shouldRender(p.add(0, -1, 0), type)) {
+                val aoDown = floatArrayOf(0.7f, 0.7f, 0.7f, 0.7f)
                 addQuad(verts, idx, cx - h, cy - h, cz + h,
-                    cx - h, cy - h, cz - h,
-                    cx + h, cy - h, cz - h,
-                    cx + h, cy - h, cz + h,
-                    0f, -1f, 0f)
+                    cx - h, cy - h, cz - h, cx + h, cy - h, cz - h, cx + h, cy - h, cz + h,
+                    0f, -1f, 0f, aoDown)
             }
             if (shouldRender(p.add(0, 0, 1), type)) {
                 addQuad(verts, idx, cx + h, cy - h, cz + h,
-                    cx - h, cy - h, cz + h,
-                    cx - h, cy + h, cz + h,
-                    cx + h, cy + h, cz + h,
-                    0f, 0f, 1f)
+                    cx - h, cy - h, cz + h, cx - h, cy + h, cz + h, cx + h, cy + h, cz + h,
+                    0f, 0f, 1f, ao)
             }
             if (shouldRender(p.add(0, 0, -1), type)) {
                 addQuad(verts, idx, cx - h, cy - h, cz - h,
-                    cx + h, cy - h, cz - h,
-                    cx + h, cy + h, cz - h,
-                    cx - h, cy + h, cz - h,
-                    0f, 0f, -1f)
+                    cx + h, cy - h, cz - h, cx + h, cy + h, cz - h, cx - h, cy + h, cz - h,
+                    0f, 0f, -1f, ao)
             }
         }
 
@@ -139,7 +123,7 @@ class ChunkRenderer(private val world: World) {
             .order(ByteOrder.nativeOrder()).asShortBuffer()
         iBuf.put(iArr).position(0)
 
-        return MeshData(type, vBuf, iBuf, vArr.size / 8, iArr.size)
+        return MeshData(type, vBuf, iBuf, vArr.size / 9, iArr.size)
     }
 
     private fun addQuad(
@@ -148,25 +132,22 @@ class ChunkRenderer(private val world: World) {
         x1: Float, y1: Float, z1: Float,
         x2: Float, y2: Float, z2: Float,
         x3: Float, y3: Float, z3: Float,
-        nx: Float, ny: Float, nz: Float
+        nx: Float, ny: Float, nz: Float,
+        ao: FloatArray
     ) {
-        val base = (verts.size / 8).toShort()
-
+        val base = (verts.size / 9).toShort()
         verts.add(x0); verts.add(y0); verts.add(z0)
         verts.add(nx); verts.add(ny); verts.add(nz)
-        verts.add(0f); verts.add(1f)
-
+        verts.add(0f); verts.add(1f); verts.add(ao[0])
         verts.add(x1); verts.add(y1); verts.add(z1)
         verts.add(nx); verts.add(ny); verts.add(nz)
-        verts.add(1f); verts.add(1f)
-
+        verts.add(1f); verts.add(1f); verts.add(ao[1])
         verts.add(x2); verts.add(y2); verts.add(z2)
         verts.add(nx); verts.add(ny); verts.add(nz)
-        verts.add(1f); verts.add(0f)
-
+        verts.add(1f); verts.add(0f); verts.add(ao[2])
         verts.add(x3); verts.add(y3); verts.add(z3)
         verts.add(nx); verts.add(ny); verts.add(nz)
-        verts.add(0f); verts.add(0f)
+        verts.add(0f); verts.add(0f); verts.add(ao[3])
 
         idx.add(base)
         idx.add((base + 1).toShort())
@@ -182,6 +163,7 @@ class ChunkRenderer(private val world: World) {
         if (nt == BlockType.WATER) return type != BlockType.WATER
         if (nt == BlockType.GLASS) return type != BlockType.GLASS
         if (nt == BlockType.LEAVES) return type != BlockType.LEAVES
+        if (nt == BlockType.TALL_GRASS) return type != BlockType.TALL_GRASS
         return !nt.isTransparent
     }
 
@@ -192,11 +174,8 @@ class ChunkRenderer(private val world: World) {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
-        GLES30.glTexImage2D(
-            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA,
-            16, 16, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE,
-            ByteBuffer.wrap(bytes)
-        )
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA,
+            32, 32, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(bytes))
         return tex[0]
     }
 }
