@@ -1,31 +1,88 @@
 package com.example.minecraftclone
 
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.pow
 
 class WorldGenerator(val seed: Int) {
     val biomeMapper = BiomeMapper(seed)
     private val terrainNoise = PerlinNoise(seed + 10)
-    private val caveNoise = PerlinNoise(seed + 20)
     private val detailNoise = PerlinNoise(seed + 30)
     private val treeNoise = PerlinNoise(seed + 40)
+    private val caveNoiseA = PerlinNoise(seed + 50)
+    private val caveNoiseB = PerlinNoise(seed + 60)
+    private val oreNoise = PerlinNoise(seed + 80)
+    private val structureNoise = PerlinNoise(seed + 90)
+
+    private val heightCache = HashMap<Long, Int>()
 
     fun surfaceHeight(x: Int, z: Int): Int {
+        val key = (x.toLong() shl 32) xor (z.toLong() and 0xFFFFFFFFL)
+        heightCache[key]?.let { return it }
+
         val b = biomeMapper.biomeAt(x, z)
-        val s = 0.02
-        val n = terrainNoise.fbm(x * s, z * s, 4)
-        val d = detailNoise.noise(x * 0.1, z * 0.1) * 2
-        return max(0, (b.baseHeight + n * 6.0 + d).toInt())
+        val s = 0.015
+        val n = terrainNoise.fbm(x * s, z * s, 5)
+        val d = detailNoise.noise(x * 0.08, z * 0.08) * 3
+
+        val mountainFactor = when (b) {
+            Biome.MOUNTAINS -> (n * 1.5 + 0.5).coerceIn(0.0, 1.0).pow(1.5)
+            Biome.PLAINS -> 0.15
+            Biome.FOREST -> 0.15
+            Biome.DESERT -> 0.10
+            Biome.TUNDRA -> 0.20
+            Biome.OCEAN -> 0.0
+        }
+
+        val height = b.baseHeight + n * 8.0 * (0.5 + mountainFactor * 2.0) + d
+        val result = max(0, height.toInt())
+        heightCache[key] = result
+        return result
     }
 
     fun generateBlock(pos: BlockPosition): BlockType {
         val b = biomeMapper.biomeAt(pos.x, pos.z)
         val h = surfaceHeight(pos.x, pos.z)
-        if (pos.y > h) return if (b == Biome.OCEAN && pos.y <= 0) BlockType.WATER else BlockType.AIR
-        if (pos.y == h) return if (b == Biome.OCEAN || h <= 1) BlockType.SAND else b.surfaceBlock()
-        if (pos.y > h - 4) return b.subSurfaceBlock()
+
+        if (pos.y > h) {
+            if (b == Biome.OCEAN && pos.y <= 0) return BlockType.WATER
+            return BlockType.AIR
+        }
+
+        if (pos.y == h) {
+            return when (b) {
+                Biome.OCEAN -> BlockType.SAND
+                Biome.DESERT -> BlockType.SAND
+                Biome.MOUNTAINS -> if (h > 22) BlockType.SNOW else BlockType.STONE
+                Biome.TUNDRA -> if (h > 15) BlockType.SNOW else BlockType.DIRT
+                Biome.PLAINS, Biome.FOREST -> BlockType.GRASS
+            }
+        }
+
+        if (pos.y > h - 4) {
+            return when (b) {
+                Biome.MOUNTAINS -> BlockType.STONE
+                else -> BlockType.DIRT
+            }
+        }
+
         if (pos.y > 1 && pos.y < h - 4) {
-            val c = caveNoise.noise3D(pos.x * 0.06, pos.y * 0.12, pos.z * 0.06)
-            if (c > 0.35) return BlockType.AIR
+            val worm = caveNoiseA.noise3D(pos.x * 0.05, pos.y * 0.08, pos.z * 0.05)
+            val room = caveNoiseB.noise3D(pos.x * 0.08, pos.y * 0.08, pos.z * 0.08)
+            if (worm > 0.35 || room > 0.55) return BlockType.AIR
+        }
+
+        if (pos.y < h - 3) {
+            val ore = oreNoise.noise3D(pos.x * 0.3, pos.y * 0.3, pos.z * 0.3)
+            if (ore > 0.6) {
+                return when {
+                    pos.y < 4 && ore > 0.85 -> BlockType.DIAMOND
+                    pos.y < 8 && ore > 0.80 -> BlockType.GOLD
+                    pos.y < 14 && ore > 0.75 -> BlockType.IRON
+                    pos.y < 20 && ore > 0.70 -> BlockType.COAL
+                    else -> BlockType.STONE
+                }
+            }
         }
         return BlockType.STONE
     }
@@ -33,41 +90,200 @@ class WorldGenerator(val seed: Int) {
     fun shouldGenerateTree(x: Int, z: Int): Boolean {
         val b = biomeMapper.biomeAt(x, z)
         if (b.treeDensity == 0.0) return false
-        return treeNoise.noise(x * 0.3, z * 0.3) > (1.0 - b.treeDensity * 10)
+        return treeNoise.noise(x * 0.25, z * 0.25) > (1.0 - b.treeDensity * 10)
     }
 
-    fun buildTree(x: Int, baseY: Int, z: Int, world: World) {
-        val h = (4..7).random()
+    fun buildTree(x: Int, baseY: Int, z: Int, world: World, biome: Biome) {
+        val h = when (biome) {
+            Biome.FOREST -> (5..8).random()
+            Biome.PLAINS -> (4..6).random()
+            Biome.TUNDRA -> (3..5).random()
+            else -> (4..7).random()
+        }
+
         for (dy in 0 until h) {
             val p = BlockPosition(x, baseY + dy, z)
-            if (world.getBlock(p) == BlockType.AIR) world.setBlock(BlockType.WOOD, p, false)
+            if (world.getBlock(p) == BlockType.AIR) {
+                world.setBlock(BlockType.WOOD, p, false)
+            }
         }
+
         val topY = baseY + h
-        for (dx in -2..2) for (dz in -2..2) for (dy in -1..2) {
-            if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy) > 3) continue
-            if (dx == 0 && dz == 0 && dy < 2) continue
-            val p = BlockPosition(x + dx, topY + dy, z + dz)
-            if (world.getBlock(p) == BlockType.AIR) world.setBlock(BlockType.LEAVES, p, false)
+        val crownRadius = when (biome) {
+            Biome.TUNDRA -> 1
+            Biome.FOREST -> 3
+            else -> 2
+        }
+
+        for (dx in -crownRadius..crownRadius) {
+            for (dz in -crownRadius..crownRadius) {
+                for (dy in -1..crownRadius) {
+                    val dist = dx * dx + dz * dz + dy * dy
+                    if (dist > crownRadius * crownRadius + 1) continue
+                    val p = BlockPosition(x + dx, topY + dy, z + dz)
+                    if (world.getBlock(p) == BlockType.AIR) {
+                        val noise = treeNoise.noise((x + dx) * 0.5, (z + dz) * 0.5)
+                        if (noise > -0.6) {
+                            world.setBlock(BlockType.LEAVES, p, false)
+                        }
+                    }
+                }
+            }
         }
     }
 
     fun generateChunk(key: ChunkKey, world: World) {
         val minX = key.x * world.chunkSize
         val minZ = key.z * world.chunkSize
+
         for (x in minX until minX + world.chunkSize) {
             for (z in minZ until minZ + world.chunkSize) {
                 val h = surfaceHeight(x, z)
                 val b = biomeMapper.biomeAt(x, z)
+
                 for (y in 0..max(h, 0)) {
                     val blk = generateBlock(BlockPosition(x, y, z))
-                    if (blk != BlockType.AIR) world.setBlock(blk, BlockPosition(x, y, z), false)
+                    if (blk != BlockType.AIR) {
+                        world.setBlock(blk, BlockPosition(x, y, z), false)
+                    }
                 }
+
                 if (b == Biome.OCEAN) {
-                    for (y in max(h + 1, 0)..0)
+                    for (y in max(h + 1, 0)..0) {
                         world.setBlock(BlockType.WATER, BlockPosition(x, y, z), false)
+                    }
                 }
-                if (shouldGenerateTree(x, z)) buildTree(x, h + 1, z, world)
+
+                if (b == Biome.MOUNTAINS && h > 22) {
+                    world.setBlock(BlockType.SNOW, BlockPosition(x, h + 1, z), false)
+                }
+                if (b == Biome.TUNDRA && h > 15) {
+                    world.setBlock(BlockType.SNOW, BlockPosition(x, h + 1, z), false)
+                }
+
+                if (shouldGenerateTree(x, z)) {
+                    if (b != Biome.OCEAN && b != Biome.DESERT) {
+                        buildTree(x, h + 1, z, world, b)
+                    }
+                }
+
+                if ((b == Biome.PLAINS || b == Biome.FOREST) && h > 1) {
+                    val decorNoise = detailNoise.noise(x * 0.5, z * 0.5)
+                    if (decorNoise > 0.5) {
+                        if (world.getBlock(BlockPosition(x, h + 1, z)) == BlockType.AIR) {
+                            world.setBlock(BlockType.TALL_GRASS, BlockPosition(x, h + 1, z), false)
+                        }
+                    }
+                }
+            }
+        }
+
+        generateStructures(key, world)
+    }
+
+    private fun generateStructures(key: ChunkKey, world: World) {
+        val centerX = key.x * 16 + 8
+        val centerZ = key.z * 16 + 8
+        val structNoise = structureNoise.noise(centerX * 0.005, centerZ * 0.005)
+        val biome = biomeMapper.biomeAt(centerX, centerZ)
+
+        if (structNoise > 0.65 && (biome == Biome.PLAINS || biome == Biome.FOREST)) {
+            generateVillage(centerX, centerZ, world)
+        } else if (structNoise > 0.70 && biome == Biome.DESERT) {
+            generateDesertTemple(centerX, centerZ, world)
+        } else if (structNoise > 0.55 && structNoise < 0.62 && biome == Biome.MOUNTAINS) {
+            generateMine(centerX, centerZ, world)
+        }
+    }
+
+    private fun generateVillage(cx: Int, cz: Int, world: World) {
+        val baseH = surfaceHeight(cx, cz)
+        if (baseH < 1) return
+        val houseCount = (3..5).random()
+        for (i in 0 until houseCount) {
+            val angle = i * (2.0 * Math.PI / houseCount)
+            val hx = cx + (Math.cos(angle) * 6).toInt()
+            val hz = cz + (Math.sin(angle) * 6).toInt()
+            val h = surfaceHeight(hx, hz)
+            if (h < 1) continue
+            buildHouse(hx, h, hz, world)
+        }
+        buildWell(cx, baseH, cz, world)
+    }
+
+    private fun buildHouse(x: Int, baseY: Int, z: Int, world: World) {
+        for (dx in 0 until 4) {
+            for (dz in 0 until 4) {
+                for (dy in 0 until 3) {
+                    if (dx == 0 || dx == 3 || dz == 0 || dz == 3) {
+                        world.setBlock(BlockType.WOOD, BlockPosition(x + dx, baseY + dy, z + dz), false)
+                    }
+                }
+            }
+        }
+        world.setBlock(BlockType.AIR, BlockPosition(x + 1, baseY, z), false)
+        world.setBlock(BlockType.AIR, BlockPosition(x + 1, baseY + 1, z), false)
+
+        for (dx in -1..4) for (dz in -1..4) {
+            world.setBlock(BlockType.BRICK, BlockPosition(x + dx, baseY + 3, z + dz), false)
+        }
+        for (dx in 0..3) for (dz in 0..3) {
+            world.setBlock(BlockType.BRICK, BlockPosition(x + dx, baseY + 4, z + dz), false)
+        }
+        world.setBlock(BlockType.BRICK, BlockPosition(x + 1, baseY + 5, z + 1), false)
+        world.setBlock(BlockType.BRICK, BlockPosition(x + 2, baseY + 5, z + 1), false)
+        world.setBlock(BlockType.BRICK, BlockPosition(x + 1, baseY + 5, z + 2), false)
+        world.setBlock(BlockType.BRICK, BlockPosition(x + 2, baseY + 5, z + 2), false)
+
+        world.setBlock(BlockType.GLASS, BlockPosition(x + 2, baseY + 1, z + 1), false)
+    }
+
+    private fun buildWell(x: Int, baseY: Int, z: Int, world: World) {
+        for (dx in -1..1) for (dz in -1..1) for (dy in -2..0) {
+            val p = BlockPosition(x + dx, baseY + dy, z + dz)
+            if (dx == 0 && dz == 0) {
+                world.setBlock(BlockType.WATER, p, false)
+            } else {
+                world.setBlock(BlockType.STONE, p, false)
+            }
+        }
+        for (dx in -1..1) for (dz in -1..1) {
+            if (abs(dx) + abs(dz) == 2) {
+                world.setBlock(BlockType.WOOD, BlockPosition(x + dx, baseY + 2, z + dz), false)
             }
         }
     }
-}
+
+    private fun generateDesertTemple(cx: Int, cz: Int, world: World) {
+        val baseH = surfaceHeight(cx, cz)
+        if (baseH < 1) return
+        val size = 7
+        for (layer in 0 until 4) {
+            val half = (size - layer * 2) / 2
+            for (dx in -half..half) for (dz in -half..half) {
+                world.setBlock(BlockType.SANDSTONE,
+                    BlockPosition(cx + dx, baseH + layer, cz + dz), false)
+            }
+        }
+        world.setBlock(BlockType.AIR, BlockPosition(cx, baseH, cz), false)
+        world.setBlock(BlockType.AIR, BlockPosition(cx, baseH + 1, cz), false)
+        world.setBlock(BlockType.GOLD, BlockPosition(cx, baseH + 2, cz), false)
+    }
+
+    private fun generateMine(cx: Int, cz: Int, world: World) {
+        val baseH = surfaceHeight(cx, cz)
+        for (dx in -3..3) for (dy in 0..2) for (dz in -3..3) {
+            val y = baseH - 5 - dy
+            if (y < 1) continue
+            if (dx == -3 || dx == 3 || dz == -3 || dz == 3) {
+                if (dy == 0) {
+                    world.setBlock(BlockType.WOOD, BlockPosition(cx + dx, y, cz + dz), false)
+                }
+            } else {
+                world.setBlock(BlockType.AIR, BlockPosition(cx + dx, y, cz + dz), false)
+            }
+        }
+        for (dx in -3..3 step 3) for (dz in -3..3 step 3) for (dy in 0..2) {
+            world.setBlock(BlockType.WOOD, BlockPosition(cx + dx, baseH - 5 - dy, cz + dz), false)
+        }
+        for (dx in -2..2) for (dz in -2..2
