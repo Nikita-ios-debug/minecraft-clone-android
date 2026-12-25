@@ -147,8 +147,6 @@ class MainActivity : Activity() {
         runBtn.requestLayout()
         homeBtn.requestLayout()
         root.requestLayout()
-
-        _ = orientation
     }
 
     private fun makeButton(text: String, onClick: () -> Unit): Button {
