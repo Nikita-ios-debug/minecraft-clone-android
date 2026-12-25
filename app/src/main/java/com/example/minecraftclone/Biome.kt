@@ -4,7 +4,7 @@ enum class Biome(val displayName: String, val baseHeight: Int, val treeDensity: 
     PLAINS("Равнины", 4, 0.005),
     FOREST("Лес", 5, 0.030),
     DESERT("Пустыня", 4, 0.0),
-    MOUNTAINS("Горы", 15, 0.002),
+    MOUNTAINS("Горы", 12, 0.002),
     TUNDRA("Тундра", 3, 0.001),
     OCEAN("Океан", -2, 0.0);
 
@@ -35,6 +35,7 @@ class BiomeMapper(seed: Int) {
         val t = tempNoise.fbm(x * s, z * s, 3)
         val h = humNoise.fbm(x * s, z * s, 3)
         val hf = heightNoise.fbm(x * s * 1.5, z * s * 1.5, 3)
+
         return when {
             hf > 0.45 -> Biome.MOUNTAINS
             hf < -0.35 -> Biome.OCEAN
