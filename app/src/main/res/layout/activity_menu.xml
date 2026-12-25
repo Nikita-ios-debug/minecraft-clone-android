@@ -5,7 +5,6 @@
     android:layout_height="match_parent"
     android:background="#1B2A4A">
 
-    <!-- Декоративный куб-логотип (сверху по центру) -->
     <ImageView
         android:id="@+id/logoImage"
         android:layout_width="140dp"
@@ -15,7 +14,6 @@
         android:src="@drawable/ic_launcher"
         android:contentDescription="@string/app_name" />
 
-    <!-- Заголовок -->
     <TextView
         android:id="@+id/titleText"
         android:layout_width="wrap_content"
@@ -32,7 +30,6 @@
         android:shadowDy="4"
         android:shadowRadius="4" />
 
-    <!-- Подзаголовок -->
     <TextView
         android:id="@+id/subtitleText"
         android:layout_width="wrap_content"
@@ -44,7 +41,6 @@
         android:textSize="16sp"
         android:letterSpacing="0.15" />
 
-    <!-- Панель кнопок -->
     <LinearLayout
         android:layout_width="300dp"
         android:layout_height="wrap_content"
@@ -64,6 +60,17 @@
             android:textStyle="bold"
             android:textColor="#FFFFFF"
             android:background="@drawable/btn_play"
+            android:stateListAnimator="@null" />
+
+        <Button
+            android:id="@+id/btnQuality"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
+            android:text="@string/menu_quality_medium"
+            android:textSize="18sp"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/btn_secondary"
             android:stateListAnimator="@null" />
 
         <Button
@@ -90,7 +97,6 @@
 
     </LinearLayout>
 
-    <!-- Версия -->
     <TextView
         android:id="@+id/versionText"
         android:layout_width="wrap_content"
@@ -102,7 +108,6 @@
         android:textSize="14sp"
         android:alpha="0.8" />
 
-    <!-- Подпись -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
