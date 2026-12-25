@@ -65,6 +65,13 @@ class JoystickView(context: Context) : View(context) {
         val cy = height / 2f
         val r = Math.min(width, height) / 2f - stickRadius
 
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            val d = Math.sqrt(
+                ((event.x - cx) * (event.x - cx) + (event.y - cy) * (event.y - cy)).toDouble()
+            ).toFloat()
+            if (d > r + stickRadius) return false
+        }
+
         when (event.action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 var dx = event.x - cx
