@@ -12,10 +12,10 @@ object SaveManager {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val root = JSONObject()
         val mods = JSONArray()
-        for (pos in world.modifiedBlocks) {
+        for ((pos, type) in world.allModifications()) {
             val obj = JSONObject()
             obj.put("x", pos.x); obj.put("y", pos.y); obj.put("z", pos.z)
-            obj.put("t", world.getBlock(pos).id)
+            obj.put("t", type.id)
             mods.put(obj)
         }
         root.put("mods", mods)

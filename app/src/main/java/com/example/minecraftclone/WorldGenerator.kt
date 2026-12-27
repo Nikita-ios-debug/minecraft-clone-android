@@ -1,10 +1,14 @@
 package com.example.minecraftclone
 
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.pow
 
 class WorldGenerator(val seed: Int) {
+    companion object {
+        const val SEA_LEVEL = 0
+        const val MIN_HEIGHT = -10
+    }
+
     val biomeMapper = BiomeMapper(seed)
     private val terrainNoise = PerlinNoise(seed + 10)
     private val detailNoise = PerlinNoise(seed + 30)
@@ -35,7 +39,8 @@ class WorldGenerator(val seed: Int) {
         }
 
         val height = b.baseHeight + n * 8.0 * (0.5 + mountainFactor * 2.0) + d
-        val result = max(0, height.toInt())
+        // Ocean floors must stay below sea level, so do not clamp to 0 here.
+        val result = height.toInt().coerceAtLeast(MIN_HEIGHT)
         heightCache[key] = result
         return result
     }
@@ -45,7 +50,7 @@ class WorldGenerator(val seed: Int) {
         val h = surfaceHeight(pos.x, pos.z)
 
         if (pos.y > h) {
-            if (b == Biome.OCEAN && pos.y <= 0) return BlockType.WATER
+            if (pos.y <= SEA_LEVEL) return BlockType.WATER
             return BlockType.AIR
         }
 
@@ -141,16 +146,12 @@ class WorldGenerator(val seed: Int) {
                 val h = surfaceHeight(x, z)
                 val b = biomeMapper.biomeAt(x, z)
 
-                for (y in 0..max(h, 0)) {
+                // Solid ground from the world bottom, then water up to sea level.
+                val toY = maxOf(h, SEA_LEVEL)
+                for (y in MIN_HEIGHT..toY) {
                     val blk = generateBlock(BlockPosition(x, y, z))
                     if (blk != BlockType.AIR) {
                         world.setBlock(blk, BlockPosition(x, y, z), false)
-                    }
-                }
-
-                if (b == Biome.OCEAN) {
-                    for (y in max(h + 1, 0)..0) {
-                        world.setBlock(BlockType.WATER, BlockPosition(x, y, z), false)
                     }
                 }
 

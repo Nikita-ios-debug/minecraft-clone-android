@@ -99,8 +99,10 @@ class GameEngine(
             player.pitch = save.pitch
             val idx = inventory.blockTypes.indexOf(save.selected)
             if (idx >= 0) inventory.selectedIndex = idx
+            // Do not write these blocks now: chunk generation would overwrite them.
+            // They stay pending and are applied after their chunk is generated.
             for ((pos, type, _) in save.modified) {
-                world.setBlock(type, pos, true)
+                world.addPendingMod(pos, type)
             }
         }
 
@@ -109,7 +111,7 @@ class GameEngine(
 
         val sp = savedPos
         if (sp != null) player.spawn(sp[0], sp[1], sp[2])
-        else player.spawn(0f, (generator.surfaceHeight(0, 0) + 2).toFloat(), 0f)
+        else player.spawn(0f, spawnY(0, 0), 0f)
 
         blockCounts[BlockType.GRASS.id] = 64
         blockCounts[BlockType.DIRT.id] = 32
@@ -127,13 +129,17 @@ class GameEngine(
         loadedChunks.clear()
         pendingChunks.clear()
         buildQueue.clear()
-        player.spawn(0f, (generator.surfaceHeight(0, 0) + 2).toFloat(), 0f)
+        player.spawn(0f, spawnY(0, 0), 0f)
         SaveManager.save(context, world, player, inventory.selectedType, seed)
     }
 
     fun teleportToSpawn() {
-        player.spawn(0f, (generator.surfaceHeight(0, 0) + 2).toFloat(), 0f)
+        player.spawn(0f, spawnY(0, 0), 0f)
     }
+
+    // Never spawn under the sea surface.
+    private fun spawnY(x: Int, z: Int): Float =
+        maxOf(generator.surfaceHeight(x, z) + 2, WorldGenerator.SEA_LEVEL + 2).toFloat()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         try {
@@ -165,6 +171,13 @@ class GameEngine(
             uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
             uUnderwater = GLES30.glGetUniformLocation(program, "uUnderwater")
             uTime = GLES30.glGetUniformLocation(program, "uTime")
+
+            // New or restored GL context: old buffers and textures are gone.
+            // Drop the cached meshes so every chunk builds and uploads them again.
+            loadedChunks.clear()
+            pendingChunks.clear()
+            buildQueue.clear()
+            lastChunkUpdate = 0L
         } catch (e: Exception) {
             Log.e("GameEngine", "onSurfaceCreated error: ${e.message}")
             lowQualityMode = true
@@ -314,7 +327,10 @@ class GameEngine(
             for (dz in -renderDistance..renderDistance) {
                 val key = ChunkKey(pc.x + dx, pc.z + dz)
                 if (loadedChunks[key] == null && !pendingChunks.contains(key)) {
-                    if (world.blocksInChunk(key).isEmpty()) generator.generateChunk(key, world)
+                    if (world.blocksInChunk(key).isEmpty()) {
+                        generator.generateChunk(key, world)
+                        world.applyPendingMods(key)
+                    }
                     pendingChunks.add(key)
                     buildQueue.add(key)
                 }
@@ -336,7 +352,7 @@ class GameEngine(
 
     fun breakBlock() {
         val hit = raycast() ?: return
-        if (hit.pos.y <= 0) return
+        if (hit.pos.y <= WorldGenerator.MIN_HEIGHT) return
         val old = world.getBlock(hit.pos)
         world.setBlock(BlockType.AIR, hit.pos)
         blockCounts[old.id]++

@@ -60,8 +60,9 @@ class MainActivity : Activity() {
         hud.isFocusable = false
 
         jumpBtn = makeButton("⤒") { engine.player.jump(); SoundManager.playJump() }
-        breakBtn = makeButton("⛏") { engine.breakBlock() }
-        placeBtn = makeButton("🧱") { engine.placeBlock() }
+        // Block changes touch world data and GL buffers, so they run on the GL thread.
+        breakBtn = makeButton("⛏") { surfaceView.queueEvent { engine.breakBlock() } }
+        placeBtn = makeButton("🧱") { surfaceView.queueEvent { engine.placeBlock() } }
         runBtn = makeButton("🏃") {
             runActive = !runActive
             engine.setRunMode(runActive)

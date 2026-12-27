@@ -1,6 +1,7 @@
 package com.example.minecraftclone
 
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 
 object SoundManager {
@@ -25,17 +26,16 @@ object SoundManager {
                 samples[i] = (s * 32767f).toInt().coerceIn(-32768, 32767).toShort()
             }
             try {
-                val track = AudioTrack.Builder()
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(frameCount * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
+                // Old constructor: AudioTrack.Builder needs API 23, minSdk is 21.
+                @Suppress("DEPRECATION")
+                val track = AudioTrack(
+                    AudioManager.STREAM_MUSIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    frameCount * 2,
+                    AudioTrack.MODE_STATIC
+                )
                 track.write(samples, 0, samples.size)
                 track.play()
                 Thread.sleep((duration * 1000).toLong() + 50)
