@@ -329,17 +329,8 @@ class GameEngine(
         if (buildQueue.isNotEmpty()) {
             val key = buildQueue.removeFirst()
             pendingChunks.remove(key)
-            val firstBuild = loadedChunks[key] == null
             releaseMeshes(key)
             loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
-            // A new chunk changes the faces of its neighbours: rebuild them too,
-            // otherwise the ground shows seams at the chunk borders.
-            if (firstBuild) {
-                dirtyChunks.add(ChunkKey(key.x + 1, key.z))
-                dirtyChunks.add(ChunkKey(key.x - 1, key.z))
-                dirtyChunks.add(ChunkKey(key.x, key.z + 1))
-                dirtyChunks.add(ChunkKey(key.x, key.z - 1))
-            }
         }
 
         // One rebuilt chunk per frame keeps the frame rate smooth after a block change.
@@ -397,7 +388,11 @@ class GameEngine(
                 val key = ChunkKey(pc.x + dx, pc.z + dz)
                 if (loadedChunks[key] == null && !pendingChunks.contains(key)) {
                     if (world.blocksInChunk(key).isEmpty()) {
+                        // Trees and houses reach into the next chunk. Remember which
+                        // neighbours really got blocks, and rebuild only those.
+                        world.beginGeneration(key)
                         generator.generateChunk(key, world)
+                        for (touched in world.endGeneration()) dirtyChunks.add(touched)
                         world.applyPendingMods(key)
                     }
                     pendingChunks.add(key)

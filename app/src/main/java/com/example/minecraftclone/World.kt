@@ -24,6 +24,24 @@ class World {
     fun chunkKey(pos: BlockPosition): ChunkKey =
         ChunkKey(Math.floorDiv(pos.x, chunkSize), Math.floorDiv(pos.z, chunkSize))
 
+    // Chunk whose generation is running now. Blocks written outside it are recorded,
+    // so only the neighbours that really changed get rebuilt.
+    private var generationOwner: Long? = null
+    private val crossChunkWrites = ConcurrentHashMap.newKeySet<Long>()
+
+    fun beginGeneration(key: ChunkKey) {
+        crossChunkWrites.clear()
+        generationOwner = chunkIndex(key)
+    }
+
+    fun endGeneration(): List<ChunkKey> {
+        generationOwner = null
+        if (crossChunkWrites.isEmpty()) return emptyList()
+        val keys = crossChunkWrites.map { ChunkKey((it shr 32).toInt(), it.toInt()) }
+        crossChunkWrites.clear()
+        return keys
+    }
+
     // Packed chunk index. One Long key means no object for every block lookup.
     private fun chunkIndex(x: Int, z: Int): Long =
         (Math.floorDiv(x, chunkSize).toLong() shl 32) xor
@@ -36,6 +54,8 @@ class World {
 
     fun setBlock(type: BlockType, pos: BlockPosition, markModified: Boolean = true) {
         val index = chunkIndex(pos.x, pos.z)
+        val owner = generationOwner
+        if (owner != null && owner != index) crossChunkWrites.add(index)
         if (type == BlockType.AIR) {
             chunks[index]?.remove(pos)
         } else {
