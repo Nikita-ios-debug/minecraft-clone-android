@@ -7,6 +7,8 @@ class WorldGenerator(val seed: Int) {
     companion object {
         const val SEA_LEVEL = 0
         const val MIN_HEIGHT = -10
+        // Solid layers under the surface. Few layers save memory on weak phones.
+        const val GROUND_DEPTH = 6
     }
 
     val biomeMapper = BiomeMapper(seed)
@@ -146,14 +148,17 @@ class WorldGenerator(val seed: Int) {
                 val h = surfaceHeight(x, z)
                 val b = biomeMapper.biomeAt(x, z)
 
-                // Solid ground from the world bottom, then water up to sea level.
+                // Ground a few layers under the surface, then water up to sea level.
                 val toY = maxOf(h, SEA_LEVEL)
-                for (y in MIN_HEIGHT..toY) {
+                val fromY = maxOf(h - GROUND_DEPTH, MIN_HEIGHT)
+                for (y in fromY..toY) {
                     val blk = generateBlock(BlockPosition(x, y, z))
                     if (blk != BlockType.AIR) {
                         world.setBlock(blk, BlockPosition(x, y, z), false)
                     }
                 }
+                // Unbreakable layer right under the ground: no empty pit under a deep hole.
+                world.setBlock(BlockType.BEDROCK, BlockPosition(x, fromY - 1, z), false)
 
                 if (b == Biome.MOUNTAINS && h > 22) {
                     world.setBlock(BlockType.SNOW, BlockPosition(x, h + 1, z), false)

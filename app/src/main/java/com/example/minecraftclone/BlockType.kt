@@ -19,7 +19,8 @@ enum class BlockType(val id: Int, val displayName: String) {
     GOLD(13, "Золото"),
     DIAMOND(14, "Алмаз"),
     SANDSTONE(15, "Песчаник"),
-    TALL_GRASS(16, "Трава высокая");
+    TALL_GRASS(16, "Трава высокая"),
+    BEDROCK(17, "Коренная порода");
 
     val isSolid: Boolean
         get() = this != AIR && this != WATER && this != TALL_GRASS
@@ -46,6 +47,7 @@ enum class BlockType(val id: Int, val displayName: String) {
         DIAMOND -> Color.rgb(90, 230, 240)
         SANDSTONE -> Color.rgb(220, 205, 150)
         TALL_GRASS -> Color.rgb(90, 190, 70)
+        BEDROCK -> Color.rgb(35, 35, 40)
     }
 
     fun generateTextureBytes(): ByteArray {

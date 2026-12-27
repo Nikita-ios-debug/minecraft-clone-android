@@ -352,8 +352,9 @@ class GameEngine(
 
     fun breakBlock() {
         val hit = raycast() ?: return
-        if (hit.pos.y <= WorldGenerator.MIN_HEIGHT) return
         val old = world.getBlock(hit.pos)
+        // Bedrock is the unbreakable world floor.
+        if (old == BlockType.BEDROCK) return
         world.setBlock(BlockType.AIR, hit.pos)
         blockCounts[old.id]++
         SoundManager.playBreak(old)
