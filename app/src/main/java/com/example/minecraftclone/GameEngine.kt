@@ -397,8 +397,7 @@ class GameEngine(
                         // neighbours really got blocks, and rebuild only those.
                         world.beginGeneration(key)
                         generator.generateChunk(key, world)
-                        for (touched in world.endGeneration()) markDirty(touched)
-                        trimDirtyChunks()
+                        for (touched in world.endGeneration()) markDirty(touched, limited = true)
                         world.applyPendingMods(key)
                     }
                     pendingChunks.add(key)
@@ -471,26 +470,13 @@ class GameEngine(
         for (p in positions) markDirty(world.chunkKey(p))
     }
 
-    private fun markDirty(key: ChunkKey) {
-        if (loadedChunks.containsKey(key)) dirtyChunks.add(key)
-    }
-
-    // Drop the farthest chunks first: the player sees them last.
-    // A dropped chunk loses its mesh, so it is rebuilt fresh on the next pass
-    // instead of keeping an old mesh on screen.
-    private fun trimDirtyChunks() {
-        if (dirtyChunks.size <= maxDirtyChunks) return
-        val pcx = Math.floorDiv(player.x.toInt(), world.chunkSize)
-        val pcz = Math.floorDiv(player.z.toInt(), world.chunkSize)
-        while (dirtyChunks.size > maxDirtyChunks) {
-            val farthest = dirtyChunks.maxByOrNull {
-                maxOf(Math.abs(it.x - pcx), Math.abs(it.z - pcz))
-            } ?: break
-            dirtyChunks.remove(farthest)
-            pendingChunks.remove(farthest)
-            releaseMeshes(farthest)
-            buildQueue.remove(farthest)
-        }
+    // limited = true is the generation path: a full queue takes no new marks.
+    // The far chunk keeps its old mesh, which is cheaper than a frame spike.
+    // Player edits pass limited = false, so they are never dropped.
+    private fun markDirty(key: ChunkKey, limited: Boolean = false) {
+        if (!loadedChunks.containsKey(key)) return
+        if (limited && dirtyChunks.size >= maxDirtyChunks && !dirtyChunks.contains(key)) return
+        dirtyChunks.add(key)
     }
 
     private fun raycast(): RayHit? {
