@@ -5,16 +5,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object SaveManager {
-    private const val PREFS = "minecraft_save_v2"
     private const val KEY_DATA = "save_data"
     // A save that cannot be read is kept here instead of being lost for good.
     private const val KEY_BROKEN = "save_data_broken"
 
+    private fun prefs(context: Context, worldId: String) =
+        context.getSharedPreferences(WorldStore.prefsName(worldId), Context.MODE_PRIVATE)
+
     fun save(
-        context: Context, world: World, player: Player, selected: BlockType, seed: Int,
-        blockCounts: IntArray = IntArray(0)
+        context: Context, worldId: String, world: World, player: Player,
+        selected: BlockType, seed: Int, blockCounts: IntArray = IntArray(0)
     ) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = prefs(context, worldId)
         val root = JSONObject()
         val mods = JSONArray()
         for ((pos, type) in world.allModifications()) {
@@ -38,6 +40,30 @@ object SaveManager {
         prefs.edit().putString(KEY_DATA, root.toString()).apply()
     }
 
+    fun hasSave(context: Context, worldId: String): Boolean =
+        prefs(context, worldId).contains(KEY_DATA)
+
+    // Older versions kept one save in "minecraft_save_v2". Move it into the
+    // first world file once, so an old player keeps the world.
+    fun migrateLegacy(context: Context, worldId: String) {
+        val legacy = context.getSharedPreferences("minecraft_save_v2", Context.MODE_PRIVATE)
+        val data = legacy.getString(KEY_DATA, null) ?: return
+        val target = prefs(context, worldId)
+        if (target.contains(KEY_DATA)) return
+        target.edit().putString(KEY_DATA, data).apply()
+    }
+
+    fun delete(context: Context, worldId: String) {
+        prefs(context, worldId).edit().clear().apply()
+    }
+
+    fun clear(context: Context, worldId: String) {
+        val prefs = prefs(context, worldId)
+        val broken = prefs.getString(KEY_BROKEN, null)
+        prefs.edit().clear().apply()
+        if (broken != null) prefs.edit().putString(KEY_BROKEN, broken).apply()
+    }
+
     data class SaveData(
         val modified: List<Triple<BlockPosition, BlockType, Boolean>>,
         val px: Float, val py: Float, val pz: Float,
@@ -46,8 +72,8 @@ object SaveManager {
         val blockCounts: IntArray
     )
 
-    fun load(context: Context): SaveData? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun load(context: Context, worldId: String): SaveData? {
+        val prefs = prefs(context, worldId)
         val s = prefs.getString(KEY_DATA, null) ?: return null
         return try {
             val root = JSONObject(s)

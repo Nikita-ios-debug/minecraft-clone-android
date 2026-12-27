@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -13,6 +14,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.window.OnBackInvokedDispatcher
 
 class MainActivity : Activity() {
 
@@ -23,17 +25,23 @@ class MainActivity : Activity() {
     private lateinit var inventory: InventoryView
     private lateinit var hud: HudView
     private lateinit var root: FrameLayout
+    private lateinit var pauseOverlay: PauseOverlay
     private lateinit var jumpBtn: Button
     private lateinit var breakBtn: Button
     private lateinit var placeBtn: Button
     private lateinit var runBtn: Button
     private lateinit var homeBtn: Button
+    private lateinit var craftBtn: Button
+    private lateinit var pauseBtn: Button
     private var runActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setupEdgeToEdge()
+        SoundManager.init(this)
+
+        val world = WorldStore.current(this)
 
         root = FrameLayout(this)
 
@@ -60,39 +68,64 @@ class MainActivity : Activity() {
         hud.isFocusable = false
 
         // The engine exists before any button can be tapped.
-        engine = GameEngine(this, surfaceView, joystickLeft, inventory, hud)
-
-        // -1 means the player never picked a level: the engine then picks one by memory.
-        val quality = getSharedPreferences("settings", MODE_PRIVATE).getInt("quality", -1)
-        if (quality >= 0) engine.setQuality(quality)
+        engine = GameEngine(this, surfaceView, joystickLeft, inventory, hud,
+            world.id, world.seed)
 
         jumpBtn = makeButton("⤒") {
             surfaceView.queueEvent { engine.player.jump() }
             SoundManager.playJump()
         }
         // Block changes touch world data and GL buffers, so they run on the GL thread.
-        breakBtn = makeButton("⛏") { surfaceView.queueEvent { engine.breakBlock() } }
+        breakBtn = makeButton("⛏")
+        // The break button works while it is held: cracks grow, then the block falls.
+        breakBtn.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> surfaceView.queueEvent { engine.beginBreak() }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    surfaceView.queueEvent { engine.endBreak() }
+            }
+            true
+        }
         placeBtn = makeButton("🧱") { surfaceView.queueEvent { engine.placeBlock() } }
         runBtn = makeButton("🏃") {
             runActive = !runActive
             engine.setRunMode(runActive)
+            runBtn.alpha = if (runActive) 1f else 0.6f
         }
         homeBtn = makeButton("🏠") { surfaceView.queueEvent { engine.teleportToSpawn() } }
+        craftBtn = makeButton("🔨") { openCraft() }
+        pauseBtn = makeButton("☰") { showPause() }
 
         root.addView(jumpBtn)
         root.addView(breakBtn)
         root.addView(placeBtn)
         root.addView(runBtn)
         root.addView(homeBtn)
+        root.addView(craftBtn)
+        root.addView(pauseBtn)
 
         val crosshair = TextView(this).apply {
             text = "+"
-            textSize = 32f
+            textSize = 30f
             setTextColor(android.graphics.Color.WHITE)
             gravity = Gravity.CENTER
+            setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
         }
         root.addView(crosshair, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+
+        pauseOverlay = PauseOverlay(this)
+        pauseOverlay.onResume = { hidePause() }
+        pauseOverlay.onSave = {
+            saveNow()
+            android.widget.Toast.makeText(this, "Мир сохранён", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        pauseOverlay.onSettings = {
+            SettingsDialog.show(this) { applySettings() }
+        }
+        pauseOverlay.onMenu = { saveAndExit() }
+        root.addView(pauseOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         setContentView(root)
 
@@ -100,11 +133,65 @@ class MainActivity : Activity() {
         surfaceView.setRenderer(engine)
 
         layoutForOrientation()
+        applySettings()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) { togglePause() }
+        }
 
         Thread {
             engine.initialize()
             runOnUiThread { surfaceView.onResume() }
         }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) togglePause()
+    }
+
+    private fun togglePause() {
+        if (pauseOverlay.isPaused) hidePause() else showPause()
+    }
+
+    private fun showPause() {
+        surfaceView.queueEvent { engine.endBreak() }
+        pauseOverlay.showPause()
+    }
+
+    private fun hidePause() {
+        pauseOverlay.hidePause()
+    }
+
+    private fun openCraft() {
+        CraftDialog.show(
+            this,
+            { type -> engine.blockCounts.get(type.id) },
+            { recipe, done -> engine.craft(recipe, done) }
+        )
+    }
+
+    private fun applySettings() {
+        if (!::engine.isInitialized) return
+        engine.sensitivity = Settings.sensitivity(this)
+        SoundManager.enabled = Settings.sound(this)
+    }
+
+    private fun saveNow() {
+        if (!::engine.isInitialized || !engine.isReady) return
+        val t = Thread { engine.saveWorld() }
+        t.start()
+        try {
+            t.join(800)
+        } catch (_: InterruptedException) {
+        }
+    }
+
+    private fun saveAndExit() {
+        saveNow()
+        finish()
     }
 
     private fun setupEdgeToEdge() {
@@ -138,61 +225,71 @@ class MainActivity : Activity() {
         layoutForOrientation()
     }
 
-    // The same layout works in both orientations; the sizes follow the short side.
+    // All sizes in dp. The controls sit in the corners and leave the middle free.
     private fun layoutForOrientation() {
-        val w = resources.displayMetrics.widthPixels
-        val h = resources.displayMetrics.heightPixels
-        val shortSide = minOf(w, h)
+        val shortSide = minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        val screenDp = (shortSide / resources.displayMetrics.density).toInt()
 
-        val jsSize = (shortSide * 0.40f).toInt().coerceIn(220, 460)
+        val jsDp = (screenDp * 0.36f).toInt().coerceIn(140, 240)
+        val js = dp(jsDp.toFloat())
 
-        val jsL = FrameLayout.LayoutParams(jsSize, jsSize, Gravity.BOTTOM or Gravity.START)
-        jsL.setMargins(40, 0, 0, 60)
-        joystickLeft.layoutParams = jsL
+        joystickLeft.layoutParams = FrameLayout.LayoutParams(js, js, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(dp(16f), 0, 0, dp(14f))
+        }
+        joystickRight.layoutParams = FrameLayout.LayoutParams(js, js, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, dp(16f), dp(14f))
+        }
 
-        val jsR = FrameLayout.LayoutParams(jsSize, jsSize, Gravity.BOTTOM or Gravity.END)
-        jsR.setMargins(0, 0, 40, 220)
-        joystickRight.layoutParams = jsR
-
-        val inv = FrameLayout.LayoutParams(
+        inventory.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END)
-        inv.setMargins(0, 0, 20, 20)
-        inventory.layoutParams = inv
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(10f)
+        }
 
-        val buttonSize = (shortSide * 0.13f).toInt().coerceIn(100, 170)
-        val margin = 30
+        val action = dp(54f)
+        val edge = dp(18f)
+        val aboveJoystick = js + dp(22f)
 
-        val jump = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        jump.setMargins(0, 0, margin, (jsSize * 0.9f).toInt() + 220)
-        jumpBtn.layoutParams = jump
+        breakBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, edge, aboveJoystick)
+        }
+        placeBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, edge + action + dp(10f), aboveJoystick)
+        }
+        jumpBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, edge + (action + dp(10f)) * 2, aboveJoystick)
+        }
 
-        val brk = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        brk.setMargins(0, 0, margin, (jsSize * 1.4f).toInt() + 220)
-        breakBtn.layoutParams = brk
-
-        val plc = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.END)
-        plc.setMargins(0, 0, (jsSize * 0.9f).toInt() + margin, (jsSize * 0.9f).toInt() + 220)
-        placeBtn.layoutParams = plc
-
-        val topY = 80
-        val run = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
-        run.setMargins(0, topY, margin, 0)
-        runBtn.layoutParams = run
-
-        val home = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.END)
-        home.setMargins(0, topY + buttonSize + 20, margin, 0)
-        homeBtn.layoutParams = home
+        val top = dp(14f)
+        val topSize = dp(44f)
+        pauseBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, top, dp(12f), 0)
+        }
+        craftBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, top, dp(12f) + topSize + dp(8f), 0)
+        }
+        runBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 2, 0)
+        }
+        homeBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 3, 0)
+        }
 
         hud.post { hud.invalidate() }
         root.requestLayout()
     }
 
-    private fun makeButton(text: String, onClick: () -> Unit): Button {
+    private fun makeButton(text: String, onClick: () -> Unit = {}): Button {
         return Button(this).apply {
             this.text = text
-            textSize = 28f
-            alpha = 0.6f
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 24f
+            isAllCaps = false
+            stateListAnimator = null
+            minHeight = 0
+            minimumHeight = 0
+            background = rounded(android.graphics.Color.argb(150, 20, 34, 54), 14f,
+                android.graphics.Color.argb(150, 140, 200, 255), 1.5f)
             setOnClickListener { onClick() }
         }
     }
@@ -200,6 +297,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::surfaceView.isInitialized) surfaceView.onResume()
+        applySettings()
     }
 
     override fun onPause() {
@@ -207,13 +305,6 @@ class MainActivity : Activity() {
         if (::surfaceView.isInitialized) surfaceView.onPause()
         // Save on a worker thread, but wait for it a short time, so the data is
         // not lost when Android kills the process after onPause.
-        if (::engine.isInitialized && engine.isReady) {
-            val t = Thread { engine.saveWorld() }
-            t.start()
-            try {
-                t.join(800)
-            } catch (_: InterruptedException) {
-            }
-        }
+        saveNow()
     }
 }

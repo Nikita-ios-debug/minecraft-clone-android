@@ -20,10 +20,23 @@ enum class BlockType(val id: Int, val displayName: String) {
     DIAMOND(14, "Алмаз"),
     SANDSTONE(15, "Песчаник"),
     TALL_GRASS(16, "Трава высокая"),
-    BEDROCK(17, "Коренная порода");
+    BEDROCK(17, "Коренная порода"),
+    PLANKS(18, "Доски");
 
     val isSolid: Boolean
         get() = this != AIR && this != WATER && this != TALL_GRASS
+
+    // Seconds to break the block by hand. The player holds the break button.
+    val breakTime: Float
+        get() = when (this) {
+            TALL_GRASS -> 0.08f
+            LEAVES, SNOW, GLASS, PLANKS -> 0.2f
+            GRASS, DIRT, SAND -> 0.35f
+            WOOD -> 0.7f
+            STONE, BRICK, SANDSTONE -> 1.0f
+            COAL, IRON, GOLD, DIAMOND -> 1.4f
+            AIR, WATER, BEDROCK -> 1e9f
+        }
 
     val isTransparent: Boolean
         get() = this == AIR || this == WATER || this == GLASS ||
@@ -48,10 +61,12 @@ enum class BlockType(val id: Int, val displayName: String) {
         SANDSTONE -> Color.rgb(220, 205, 150)
         TALL_GRASS -> Color.rgb(90, 190, 70)
         BEDROCK -> Color.rgb(35, 35, 40)
+        PLANKS -> Color.rgb(186, 146, 96)
     }
 
+    // Fallback picture, used only when the PNG file in assets is missing.
     fun generateTextureBytes(): ByteArray {
-        val size = 64
+        val size = TexturePack.SIZE
         val pixels = IntArray(size * size)
         val base = baseColor()
         val r0 = Color.red(base)
@@ -198,6 +213,20 @@ enum class BlockType(val id: Int, val displayName: String) {
                 for (y in 0 until size) for (x in 0 until size) {
                     if (y % 8 == 0) pixels[y * size + x] = Color.rgb(190, 175, 130)
                     else if (y % 8 == 4) pixels[y * size + x] = Color.rgb(240, 225, 180)
+                }
+            }
+            PLANKS -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val board = y / 16
+                    pixels[y * size + x] = when {
+                        y % 16 == 0 -> Color.rgb(110, 80, 45)
+                        (x + board * 11) % 32 == 0 -> Color.rgb(130, 95, 55)
+                        else -> Color.rgb(186, 146, 96)
+                    }
+                }
+                for (i in 0 until 120) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    pixels[y * size + x] = Color.rgb(166, 126, 80)
                 }
             }
             TALL_GRASS -> {
