@@ -32,6 +32,8 @@ class GameEngine(
     private val buildQueue = ArrayDeque<ChunkKey>()
     // Chunks that must be rebuilt because a block next to them changed.
     private val dirtyChunks = LinkedHashSet<ChunkKey>()
+    // Hard limit. A long queue would show old meshes for seconds while the player runs.
+    private val maxDirtyChunks = 24
     private var renderDistance = 4
 
     private var program = 0
@@ -333,8 +335,11 @@ class GameEngine(
             loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
         }
 
-        // One rebuilt chunk per frame keeps the frame rate smooth after a block change.
-        if (dirtyChunks.isNotEmpty()) {
+        // A small number of rebuilt chunks per frame keeps the frame rate smooth.
+        // A full queue gets two per frame so it always drains.
+        val perFrame = if (dirtyChunks.size > 8) 2 else 1
+        repeat(perFrame) {
+            if (dirtyChunks.isEmpty()) return@repeat
             val it = dirtyChunks.iterator()
             val key = it.next()
             it.remove()
@@ -392,7 +397,8 @@ class GameEngine(
                         // neighbours really got blocks, and rebuild only those.
                         world.beginGeneration(key)
                         generator.generateChunk(key, world)
-                        for (touched in world.endGeneration()) dirtyChunks.add(touched)
+                        for (touched in world.endGeneration()) markDirty(touched)
+                        trimDirtyChunks()
                         world.applyPendingMods(key)
                     }
                     pendingChunks.add(key)
@@ -461,7 +467,30 @@ class GameEngine(
             pos.add(0, 0, 1), pos.add(0, 0, -1)
         )
         // Only mark the chunks: the rebuild runs later, one chunk per frame.
-        for (p in positions) dirtyChunks.add(world.chunkKey(p))
+        // Player edits are never trimmed away, so no block change gets lost.
+        for (p in positions) markDirty(world.chunkKey(p))
+    }
+
+    private fun markDirty(key: ChunkKey) {
+        if (loadedChunks.containsKey(key)) dirtyChunks.add(key)
+    }
+
+    // Drop the farthest chunks first: the player sees them last.
+    // A dropped chunk loses its mesh, so it is rebuilt fresh on the next pass
+    // instead of keeping an old mesh on screen.
+    private fun trimDirtyChunks() {
+        if (dirtyChunks.size <= maxDirtyChunks) return
+        val pcx = Math.floorDiv(player.x.toInt(), world.chunkSize)
+        val pcz = Math.floorDiv(player.z.toInt(), world.chunkSize)
+        while (dirtyChunks.size > maxDirtyChunks) {
+            val farthest = dirtyChunks.maxByOrNull {
+                maxOf(Math.abs(it.x - pcx), Math.abs(it.z - pcz))
+            } ?: break
+            dirtyChunks.remove(farthest)
+            pendingChunks.remove(farthest)
+            releaseMeshes(farthest)
+            buildQueue.remove(farthest)
+        }
     }
 
     private fun raycast(): RayHit? {
