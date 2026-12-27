@@ -8,7 +8,9 @@ data class ChunkKey(val x: Int, val z: Int)
 class World {
     val blockSize = 1.0f
     val chunkSize = 16
-    private val blocks = ConcurrentHashMap<BlockPosition, BlockType>()
+
+    // Blocks are grouped by chunk, so a chunk lookup never scans the whole map.
+    private val chunks = ConcurrentHashMap<Long, ConcurrentHashMap<BlockPosition, BlockType>>()
 
     // Concurrent set: the GL thread adds blocks while the UI thread saves.
     val modifiedBlocks: MutableSet<BlockPosition> =
@@ -21,10 +23,23 @@ class World {
     fun chunkKey(pos: BlockPosition): ChunkKey =
         ChunkKey(Math.floorDiv(pos.x, chunkSize), Math.floorDiv(pos.z, chunkSize))
 
-    fun getBlock(pos: BlockPosition): BlockType = blocks[pos] ?: BlockType.AIR
+    // Packed chunk index. One Long key means no object for every block lookup.
+    private fun chunkIndex(x: Int, z: Int): Long =
+        (Math.floorDiv(x, chunkSize).toLong() shl 32) xor
+                (Math.floorDiv(z, chunkSize).toLong() and 0xFFFFFFFFL)
+
+    private fun chunkIndex(key: ChunkKey): Long = chunkIndex(key.x * chunkSize, key.z * chunkSize)
+
+    fun getBlock(pos: BlockPosition): BlockType =
+        chunks[chunkIndex(pos.x, pos.z)]?.get(pos) ?: BlockType.AIR
 
     fun setBlock(type: BlockType, pos: BlockPosition, markModified: Boolean = true) {
-        if (type == BlockType.AIR) blocks.remove(pos) else blocks[pos] = type
+        val index = chunkIndex(pos.x, pos.z)
+        if (type == BlockType.AIR) {
+            chunks[index]?.remove(pos)
+        } else {
+            chunks.getOrPut(index) { ConcurrentHashMap() }[pos] = type
+        }
         if (markModified) modifiedBlocks.add(pos)
     }
 
@@ -56,10 +71,7 @@ class World {
     fun isSolid(pos: BlockPosition): Boolean = getBlock(pos).isSolid
 
     fun blocksInChunk(key: ChunkKey): List<Pair<BlockPosition, BlockType>> {
-        val minX = key.x * chunkSize; val minZ = key.z * chunkSize
-        val maxX = minX + chunkSize; val maxZ = minZ + chunkSize
-        return blocks.entries
-            .filter { it.key.x in minX until maxX && it.key.z in minZ until maxZ }
-            .map { it.key to it.value }
+        val chunk = chunks[chunkIndex(key)] ?: return emptyList()
+        return chunk.entries.map { it.key to it.value }
     }
 }
