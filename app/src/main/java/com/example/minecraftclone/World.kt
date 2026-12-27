@@ -18,7 +18,8 @@ class World {
 
     // Blocks from the save file. They wait for their chunk to be generated.
     // This way terrain generation cannot overwrite them.
-    private val pendingMods = ConcurrentHashMap<BlockPosition, BlockType>()
+    // Grouped by chunk, so a chunk only scans its own pending blocks.
+    private val pendingMods = ConcurrentHashMap<Long, ConcurrentHashMap<BlockPosition, BlockType>>()
 
     fun chunkKey(pos: BlockPosition): ChunkKey =
         ChunkKey(Math.floorDiv(pos.x, chunkSize), Math.floorDiv(pos.z, chunkSize))
@@ -44,27 +45,23 @@ class World {
     }
 
     fun addPendingMod(pos: BlockPosition, type: BlockType) {
-        pendingMods[pos] = type
+        pendingMods.getOrPut(chunkIndex(pos.x, pos.z)) { ConcurrentHashMap() }[pos] = type
     }
 
     // Call after the chunk is generated so saved blocks win over the terrain.
     fun applyPendingMods(key: ChunkKey) {
         if (pendingMods.isEmpty()) return
-        val applied = ArrayList<BlockPosition>()
-        for ((pos, type) in pendingMods) {
-            if (chunkKey(pos) == key) {
-                setBlock(type, pos, true)
-                applied.add(pos)
-            }
-        }
-        for (pos in applied) pendingMods.remove(pos)
+        val pending = pendingMods.remove(chunkIndex(key)) ?: return
+        for ((pos, type) in pending) setBlock(type, pos, true)
     }
 
     // Every change of this world, ready to be written to the save file.
     fun allModifications(): Map<BlockPosition, BlockType> {
         val result = HashMap<BlockPosition, BlockType>()
         for (pos in modifiedBlocks) result[pos] = getBlock(pos)
-        for ((pos, type) in pendingMods) result[pos] = type
+        for (chunk in pendingMods.values) {
+            for ((pos, type) in chunk) result[pos] = type
+        }
         return result
     }
 

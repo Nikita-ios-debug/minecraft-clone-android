@@ -30,6 +30,8 @@ class GameEngine(
     private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
     private val pendingChunks = HashSet<ChunkKey>()
     private val buildQueue = ArrayDeque<ChunkKey>()
+    // Chunks that must be rebuilt because a block next to them changed.
+    private val dirtyChunks = LinkedHashSet<ChunkKey>()
     private var renderDistance = 4
 
     private var program = 0
@@ -62,11 +64,14 @@ class GameEngine(
 
     var qualityLevel = 1
     private var lowQualityMode = false
+    // True when the quality came from the player or from the settings file.
+    private var qualityChosen = false
 
     fun setLookJoystick(j: JoystickView) { lookJoystick = j }
 
     fun setQuality(level: Int) {
         qualityLevel = level.coerceIn(0, 2)
+        qualityChosen = true
         renderDistance = when (qualityLevel) {
             0 -> 3
             1 -> 4
@@ -76,25 +81,26 @@ class GameEngine(
     }
 
     fun initialize() {
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val mi = ActivityManager.MemoryInfo()
-        activityManager.getMemoryInfo(mi)
-        val totalMemMB = mi.totalMem / (1024 * 1024)
-        if (totalMemMB < 2048) {
-            setQuality(0)
-            Log.w("GameEngine", "Low memory device ($totalMemMB MB) — Low quality")
-        } else if (totalMemMB < 4096) {
-            setQuality(1)
-        } else {
-            setQuality(2)
+        // Never overwrite a quality level that the player already picked.
+        if (!qualityChosen) {
+            val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            val saved = prefs.getInt("quality", -1)
+            if (saved >= 0) {
+                setQuality(saved)
+            } else {
+                setQuality(detectQuality())
+                prefs.edit().putInt("quality", qualityLevel).apply()
+            }
         }
 
         seed = (0..999999).random()
 
         var savedPos: FloatArray? = null
+        var savedCounts: IntArray? = null
         SaveManager.load(context)?.let { save ->
             seed = save.seed
             savedPos = floatArrayOf(save.px, save.py, save.pz)
+            savedCounts = save.blockCounts
             player.yaw = save.yaw
             player.pitch = save.pitch
             val idx = inventory.blockTypes.indexOf(save.selected)
@@ -113,24 +119,61 @@ class GameEngine(
         if (sp != null) player.spawn(sp[0], sp[1], sp[2])
         else player.spawn(0f, spawnY(0, 0), 0f)
 
+        // Save when the app goes to the background, not in the middle of the game.
+        lastSave = System.currentTimeMillis()
+
         blockCounts[BlockType.GRASS.id] = 64
         blockCounts[BlockType.DIRT.id] = 32
         blockCounts[BlockType.STONE.id] = 32
         blockCounts[BlockType.WOOD.id] = 16
         blockCounts[BlockType.GLASS.id] = 8
+        // Every block of the inventory must be placeable, so give each one a start supply.
+        for (type in inventory.blockTypes) {
+            if (blockCounts[type.id] == 0) blockCounts[type.id] = 16
+        }
+        // The saved supply wins over the start supply.
+        savedCounts?.let { counts ->
+            if (counts.any { it > 0 }) {
+                for (i in counts.indices) {
+                    if (i < blockCounts.size) blockCounts[i] = counts[i]
+                }
+            }
+        }
+    }
+
+    // Free memory based quality for the first start on this phone.
+    private fun detectQuality(): Int {
+        return try {
+            val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(mi)
+            val totalMemMB = mi.totalMem / (1024 * 1024)
+            when {
+                totalMemMB < 2048 -> {
+                    Log.w("GameEngine", "Low memory device ($totalMemMB MB) — Low quality")
+                    0
+                }
+                totalMemMB < 4096 -> 1
+                else -> 2
+            }
+        } catch (e: Exception) {
+            1
+        }
     }
 
     fun setRunMode(run: Boolean) { runMode = run }
 
     fun resetWorld() {
         seed = (0..999999).random()
+        releaseAllMeshes()
         world = World()
         generator = WorldGenerator(seed)
         loadedChunks.clear()
         pendingChunks.clear()
         buildQueue.clear()
+        dirtyChunks.clear()
         player.spawn(0f, spawnY(0, 0), 0f)
-        SaveManager.save(context, world, player, inventory.selectedType, seed)
+        SaveManager.save(context, world, player, inventory.selectedType, seed, blockCounts)
     }
 
     fun teleportToSpawn() {
@@ -174,9 +217,11 @@ class GameEngine(
 
             // New or restored GL context: old buffers and textures are gone.
             // Drop the cached meshes so every chunk builds and uploads them again.
+            ChunkRenderer.clearTextureCache()
             loadedChunks.clear()
             pendingChunks.clear()
             buildQueue.clear()
+            dirtyChunks.clear()
             lastChunkUpdate = 0L
         } catch (e: Exception) {
             Log.e("GameEngine", "onSurfaceCreated error: ${e.message}")
@@ -185,8 +230,10 @@ class GameEngine(
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        GLES30.glViewport(0, 0, width, height)
-        Matrix.perspectiveM(projMatrix, 0, 75f, width.toFloat() / height.toFloat(), 0.1f, 150f)
+        val w = maxOf(width, 1)
+        val h = maxOf(height, 1)
+        GLES30.glViewport(0, 0, w, h)
+        Matrix.perspectiveM(projMatrix, 0, 75f, w.toFloat() / h.toFloat(), 0.1f, 150f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -282,12 +329,34 @@ class GameEngine(
         if (buildQueue.isNotEmpty()) {
             val key = buildQueue.removeFirst()
             pendingChunks.remove(key)
+            val firstBuild = loadedChunks[key] == null
+            releaseMeshes(key)
             loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
+            // A new chunk changes the faces of its neighbours: rebuild them too,
+            // otherwise the ground shows seams at the chunk borders.
+            if (firstBuild) {
+                dirtyChunks.add(ChunkKey(key.x + 1, key.z))
+                dirtyChunks.add(ChunkKey(key.x - 1, key.z))
+                dirtyChunks.add(ChunkKey(key.x, key.z + 1))
+                dirtyChunks.add(ChunkKey(key.x, key.z - 1))
+            }
+        }
+
+        // One rebuilt chunk per frame keeps the frame rate smooth after a block change.
+        if (dirtyChunks.isNotEmpty()) {
+            val it = dirtyChunks.iterator()
+            val key = it.next()
+            it.remove()
+            if (loadedChunks.containsKey(key)) {
+                releaseMeshes(key)
+                loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
+            }
         }
 
         if (now - lastSave > 30000) {
-            saveWorld()
             lastSave = now
+            // Save on a worker thread: the JSON write must not stall the frame.
+            Thread { saveWorld() }.start()
         }
     }
 
@@ -339,15 +408,17 @@ class GameEngine(
         val toRemove = loadedChunks.keys.filter {
             maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z)) > renderDistance + 1
         }
-        for (k in toRemove) {
-            loadedChunks.remove(k)?.forEach { mesh ->
-                if (mesh.uploaded) {
-                    GLES30.glDeleteBuffers(1, intArrayOf(mesh.vbo), 0)
-                    GLES30.glDeleteBuffers(1, intArrayOf(mesh.ibo), 0)
-                    GLES30.glDeleteTextures(1, intArrayOf(mesh.textureId), 0)
-                }
-            }
-        }
+        for (k in toRemove) releaseMeshes(k)
+    }
+
+    // Delete the GL buffers of one chunk. Textures are shared and stay.
+    private fun releaseMeshes(key: ChunkKey) {
+        loadedChunks.remove(key)?.forEach { it.release() }
+    }
+
+    private fun releaseAllMeshes() {
+        for (meshes in loadedChunks.values) meshes.forEach { it.release() }
+        loadedChunks.clear()
     }
 
     fun breakBlock() {
@@ -366,10 +437,26 @@ class GameEngine(
         val sel = inventory.selectedType
         if (blockCounts[sel.id] <= 0) return
         val place = hit.pos.add(hit.normal[0].toInt(), hit.normal[1].toInt(), hit.normal[2].toInt())
+        // Never put a block inside the player: the player would be stuck.
+        if (blockHitsPlayer(place)) return
         world.setBlock(sel, place)
         blockCounts[sel.id]--
         SoundManager.playPlace()
         rebuildAround(place)
+    }
+
+    // Does the block cube touch the player body?
+    private fun blockHitsPlayer(pos: BlockPosition): Boolean {
+        val r = 0.3f
+        val pMinX = player.x - r; val pMaxX = player.x + r
+        val pMinY = player.y; val pMaxY = player.y + 1.7f
+        val pMinZ = player.z - r; val pMaxZ = player.z + r
+        val bMinX = pos.x - 0.5f; val bMaxX = pos.x + 0.5f
+        val bMinY = pos.y - 0.5f; val bMaxY = pos.y + 0.5f
+        val bMinZ = pos.z - 0.5f; val bMaxZ = pos.z + 0.5f
+        return pMaxX > bMinX && pMinX < bMaxX &&
+                pMaxY > bMinY && pMinY < bMaxY &&
+                pMaxZ > bMinZ && pMinZ < bMaxZ
     }
 
     private fun rebuildAround(pos: BlockPosition) {
@@ -378,12 +465,8 @@ class GameEngine(
             pos.add(0, 1, 0), pos.add(0, -1, 0),
             pos.add(0, 0, 1), pos.add(0, 0, -1)
         )
-        for (p in positions) {
-            val key = world.chunkKey(p)
-            if (loadedChunks.containsKey(key)) {
-                loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
-            }
-        }
+        // Only mark the chunks: the rebuild runs later, one chunk per frame.
+        for (p in positions) dirtyChunks.add(world.chunkKey(p))
     }
 
     private fun raycast(): RayHit? {
@@ -424,7 +507,7 @@ class GameEngine(
     data class RayHit(val pos: BlockPosition, val normal: FloatArray)
 
     fun saveWorld() {
-        SaveManager.save(context, world, player, inventory.selectedType, seed)
+        SaveManager.save(context, world, player, inventory.selectedType, seed, blockCounts)
     }
 
     private fun createProgram(vs: String, fs: String): Int {

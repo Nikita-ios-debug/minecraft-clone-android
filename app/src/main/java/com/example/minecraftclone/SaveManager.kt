@@ -8,7 +8,10 @@ object SaveManager {
     private const val PREFS = "minecraft_save_v2"
     private const val KEY_DATA = "save_data"
 
-    fun save(context: Context, world: World, player: Player, selected: BlockType, seed: Int) {
+    fun save(
+        context: Context, world: World, player: Player, selected: BlockType, seed: Int,
+        blockCounts: IntArray = IntArray(0)
+    ) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val root = JSONObject()
         val mods = JSONArray()
@@ -26,6 +29,10 @@ object SaveManager {
         root.put("pitch", player.pitch.toDouble())
         root.put("sel", selected.id)
         root.put("seed", seed)
+        // Block supply of the inventory. Without it every block count resets on start.
+        val inv = JSONArray()
+        for (c in blockCounts) inv.put(c)
+        root.put("inv", inv)
         prefs.edit().putString(KEY_DATA, root.toString()).apply()
     }
 
@@ -33,7 +40,8 @@ object SaveManager {
         val modified: List<Triple<BlockPosition, BlockType, Boolean>>,
         val px: Float, val py: Float, val pz: Float,
         val yaw: Float, val pitch: Float,
-        val selected: BlockType, val seed: Int
+        val selected: BlockType, val seed: Int,
+        val blockCounts: IntArray
     )
 
     fun load(context: Context): SaveData? {
@@ -49,6 +57,10 @@ object SaveManager {
                 val t = BlockType.fromId(o.getInt("t"))
                 mods.add(Triple(p, t, true))
             }
+            val counts = IntArray(BlockType.values().size) { 0 }
+            root.optJSONArray("inv")?.let { inv ->
+                for (i in 0 until minOf(inv.length(), counts.size)) counts[i] = inv.optInt(i, 0)
+            }
             SaveData(
                 mods,
                 root.getDouble("px").toFloat(),
@@ -57,7 +69,8 @@ object SaveManager {
                 root.getDouble("yaw").toFloat(),
                 root.getDouble("pitch").toFloat(),
                 BlockType.fromId(root.getInt("sel")),
-                root.getInt("seed")
+                root.getInt("seed"),
+                counts
             )
         } catch (e: Exception) { null }
     }

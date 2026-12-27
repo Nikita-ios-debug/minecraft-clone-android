@@ -91,8 +91,9 @@ class MainActivity : Activity() {
         surfaceView.engine = engine
         surfaceView.setRenderer(engine)
 
-        val quality = getSharedPreferences("settings", MODE_PRIVATE).getInt("quality", 1)
-        engine.setQuality(quality)
+        // -1 means the player never picked a level: the engine then picks one by memory.
+        val quality = getSharedPreferences("settings", MODE_PRIVATE).getInt("quality", -1)
+        if (quality >= 0) engine.setQuality(quality)
 
         layoutForOrientation(resources.configuration.orientation)
 
