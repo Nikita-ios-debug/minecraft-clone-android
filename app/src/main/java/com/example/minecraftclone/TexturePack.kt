@@ -57,6 +57,7 @@ object TexturePack {
         val bmp = bitmap(context, name) ?: return null
         val pixels = IntArray(SIZE * SIZE)
         bmp.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+        bleed(pixels)
         val out = ByteArray(SIZE * SIZE * 4)
         for (i in pixels.indices) {
             val p = pixels[i]
@@ -67,6 +68,36 @@ object TexturePack {
         }
         bytes[name] = out
         return out
+    }
+
+    // Empty pixels (holes in leaves) have black colour after the PNG decode.
+    // Mipmap averaging mixes that black into the edge and draws a dark rim far away.
+    // Copy the colour of the visible neighbours into the empty pixels first.
+    // The alpha stays zero, so the holes are still holes up close.
+    private fun bleed(pixels: IntArray) {
+        val neighbors = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        repeat(2) {
+            val src = pixels.copyOf()
+            for (y in 0 until SIZE) {
+                for (x in 0 until SIZE) {
+                    if ((src[y * SIZE + x] ushr 24) != 0) continue
+                    var r = 0
+                    var g = 0
+                    var b = 0
+                    var n = 0
+                    for ((dx, dy) in neighbors) {
+                        val q = src[((y + dy + SIZE) % SIZE) * SIZE + (x + dx + SIZE) % SIZE]
+                        if ((q ushr 24) != 0) {
+                            r += q shr 16 and 0xFF
+                            g += q shr 8 and 0xFF
+                            b += q and 0xFF
+                            n++
+                        }
+                    }
+                    if (n > 0) pixels[y * SIZE + x] = (r / n shl 16) or (g / n shl 8) or (b / n)
+                }
+            }
+        }
     }
 
     private fun load(context: Context, name: String): Bitmap? = try {
