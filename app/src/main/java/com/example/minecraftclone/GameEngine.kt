@@ -27,8 +27,12 @@ class GameEngine(
     private var lookJoystick: JoystickView? = null
     var blockCounts: IntArray = IntArray(BlockType.values().size) { 0 }
 
+    // The renderer must not touch the world before initialize() has finished.
+    @Volatile
+    private var ready = false
+    val isReady: Boolean get() = ready
+
     private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
-    private val pendingChunks = HashSet<ChunkKey>()
     private val buildQueue = ArrayDeque<ChunkKey>()
     // Chunks that must be rebuilt because a block next to them changed.
     private val dirtyChunks = LinkedHashSet<ChunkKey>()
@@ -36,11 +40,14 @@ class GameEngine(
     private val maxDirtyChunks = 24
     private var renderDistance = 4
 
+    // Far to near order of the loaded chunks, for the transparent draw pass.
+    private var drawOrder: List<ChunkKey> = emptyList()
+    private val drawOrderSet = HashSet<ChunkKey>()
+
     private var program = 0
     private var attribPos = 0
     private var attribNorm = 0
     private var attribUV = 0
-    private var attribAO = 0
     private var uMVP = 0
     private var uLightDir = 0
     private var uLightColor = 0
@@ -50,6 +57,7 @@ class GameEngine(
     private var uFogEnd = 0
     private var uUnderwater = 0
     private var uTime = 0
+    private var uWater = 0
 
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
@@ -59,13 +67,14 @@ class GameEngine(
     private var startTime = System.currentTimeMillis()
     private var lastChunkUpdate = 0L
     private var lastSave = 0L
+    private var lastProgramTry = 0L
     private var fpsCounter = 0
     private var lastFpsTime = System.currentTimeMillis()
     private var currentFps = 60
     private var runMode = false
 
     var qualityLevel = 1
-    private var lowQualityMode = false
+        private set
     // True when the quality came from the player or from the settings file.
     private var qualityChosen = false
 
@@ -79,7 +88,6 @@ class GameEngine(
             1 -> 4
             else -> 6
         }
-        lowQualityMode = qualityLevel == 0
     }
 
     fun initialize() {
@@ -141,6 +149,14 @@ class GameEngine(
                 }
             }
         }
+
+        // The player must stand on solid ground from the first frame: only the
+        // spawn chunk is generated here, the rest one chunk per frame.
+        val spawnChunk = ChunkKey(Math.floorDiv(floorInt(player.x), world.chunkSize),
+            Math.floorDiv(floorInt(player.z), world.chunkSize))
+        if (world.blocksInChunk(spawnChunk).isEmpty()) generateChunk(spawnChunk)
+
+        ready = true
     }
 
     // Free memory based quality for the first start on this phone.
@@ -152,7 +168,7 @@ class GameEngine(
             val totalMemMB = mi.totalMem / (1024 * 1024)
             when {
                 totalMemMB < 2048 -> {
-                    Log.w("GameEngine", "Low memory device ($totalMemMB MB) — Low quality")
+                    Log.w("GameEngine", "Low memory device ($totalMemMB MB) - Low quality")
                     0
                 }
                 totalMemMB < 4096 -> 1
@@ -165,20 +181,10 @@ class GameEngine(
 
     fun setRunMode(run: Boolean) { runMode = run }
 
-    fun resetWorld() {
-        seed = (0..999999).random()
-        releaseAllMeshes()
-        world = World()
-        generator = WorldGenerator(seed)
-        loadedChunks.clear()
-        pendingChunks.clear()
-        buildQueue.clear()
-        dirtyChunks.clear()
-        player.spawn(0f, spawnY(0, 0), 0f)
-        SaveManager.save(context, world, player, inventory.selectedType, seed, blockCounts)
-    }
-
+    // Load the chunk under the spawn point and put the player above it.
     fun teleportToSpawn() {
+        val key = ChunkKey(Math.floorDiv(0, world.chunkSize), Math.floorDiv(0, world.chunkSize))
+        ensureChunk(key)
         player.spawn(0f, spawnY(0, 0), 0f)
     }
 
@@ -196,50 +202,55 @@ class GameEngine(
             GLES30.glEnable(GLES30.GL_CULL_FACE)
             GLES30.glCullFace(GLES30.GL_BACK)
 
-            program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
-            if (program == 0) {
-                Log.e("GameEngine", "Failed to create shader program")
-                lowQualityMode = true
-                return
-            }
-
-            attribPos = GLES30.glGetAttribLocation(program, "aPos")
-            attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
-            attribUV = GLES30.glGetAttribLocation(program, "aUV")
-            attribAO = GLES30.glGetAttribLocation(program, "aAO")
-            uMVP = GLES30.glGetUniformLocation(program, "uMVP")
-            uLightDir = GLES30.glGetUniformLocation(program, "uLightDir")
-            uLightColor = GLES30.glGetUniformLocation(program, "uLightColor")
-            uAmbient = GLES30.glGetUniformLocation(program, "uAmbient")
-            uFogColor = GLES30.glGetUniformLocation(program, "uFogColor")
-            uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
-            uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
-            uUnderwater = GLES30.glGetUniformLocation(program, "uUnderwater")
-            uTime = GLES30.glGetUniformLocation(program, "uTime")
+            createPrograms()
 
             // New or restored GL context: old buffers and textures are gone.
             // Drop the cached meshes so every chunk builds and uploads them again.
             ChunkRenderer.clearTextureCache()
             loadedChunks.clear()
-            pendingChunks.clear()
             buildQueue.clear()
             dirtyChunks.clear()
+            drawOrder = emptyList()
+            drawOrderSet.clear()
             lastChunkUpdate = 0L
         } catch (e: Exception) {
             Log.e("GameEngine", "onSurfaceCreated error: ${e.message}")
-            lowQualityMode = true
         }
+    }
+
+    // Build the shader program and read its locations. Returns true on success.
+    private fun createPrograms(): Boolean {
+        program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        if (program == 0) {
+            Log.e("GameEngine", "Failed to create shader program")
+            return false
+        }
+        attribPos = GLES30.glGetAttribLocation(program, "aPos")
+        attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
+        attribUV = GLES30.glGetAttribLocation(program, "aUV")
+        uMVP = GLES30.glGetUniformLocation(program, "uMVP")
+        uLightDir = GLES30.glGetUniformLocation(program, "uLightDir")
+        uLightColor = GLES30.glGetUniformLocation(program, "uLightColor")
+        uAmbient = GLES30.glGetUniformLocation(program, "uAmbient")
+        uFogColor = GLES30.glGetUniformLocation(program, "uFogColor")
+        uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
+        uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
+        uUnderwater = GLES30.glGetUniformLocation(program, "uUnderwater")
+        uTime = GLES30.glGetUniformLocation(program, "uTime")
+        uWater = GLES30.glGetUniformLocation(program, "uWater")
+        return true
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         val w = maxOf(width, 1)
         val h = maxOf(height, 1)
         GLES30.glViewport(0, 0, w, h)
-        Matrix.perspectiveM(projMatrix, 0, 75f, w.toFloat() / h.toFloat(), 0.1f, 150f)
+        Matrix.perspectiveM(projMatrix, 0, 75f, w.toFloat() / h.toFloat(), 0.1f, 180f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         try {
+            if (!ready) return
             val now = System.currentTimeMillis()
             val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
             lastTime = now
@@ -248,6 +259,11 @@ class GameEngine(
 
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
+            // A failed shader is retried now and then instead of a black screen forever.
+            if (program == 0 && now - lastProgramTry > 2000) {
+                lastProgramTry = now
+                createPrograms()
+            }
             if (program == 0) return
 
             val eye = player.eyePos()
@@ -266,6 +282,8 @@ class GameEngine(
             GLES30.glUniform3f(uLightColor, lc[0], lc[1], lc[2])
             GLES30.glUniform1f(uAmbient, 0.3f + dayNight.dayFactor() * 0.3f)
 
+            // Fog ends where the visible chunks end, so they do not pop in suddenly.
+            val fogEnd = when (qualityLevel) { 0 -> 45f; 1 -> 70f; else -> 105f }
             if (player.inWater) {
                 GLES30.glUniform3f(uFogColor, 0.1f, 0.3f, 0.6f)
                 GLES30.glUniform1f(uFogStart, 2f)
@@ -273,29 +291,45 @@ class GameEngine(
                 GLES30.glUniform1f(uUnderwater, 1f)
             } else {
                 GLES30.glUniform3f(uFogColor, 0.7f, 0.8f, 0.95f)
-                GLES30.glUniform1f(uFogStart, 35f)
-                GLES30.glUniform1f(uFogEnd, 70f)
+                GLES30.glUniform1f(uFogStart, fogEnd * 0.6f)
+                GLES30.glUniform1f(uFogEnd, fogEnd)
                 GLES30.glUniform1f(uUnderwater, 0f)
             }
 
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
+            // Opaque faces first: they write depth and must not hide behind water.
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
             for ((_, meshes) in loadedChunks) {
                 for (mesh in meshes) {
-                    if (!mesh.uploaded) mesh.uploadToGL()
-                    if (mesh.type.isTransparent) GLES30.glDisable(GLES30.GL_CULL_FACE)
-                    else GLES30.glEnable(GLES30.GL_CULL_FACE)
-                    mesh.draw(attribPos, attribNorm, attribUV, attribAO)
+                    if (!mesh.type.isTransparent) drawMesh(mesh)
                 }
             }
+
+            // Transparent faces last, far to near, so water and glass blend in order.
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
+            for (key in drawOrder) {
+                val meshes = loadedChunks[key] ?: continue
+                for (mesh in meshes) {
+                    if (mesh.type.isTransparent) drawMesh(mesh)
+                }
+            }
+            // Chunks built after the last sort: draw them too.
+            for ((key, meshes) in loadedChunks) {
+                if (drawOrderSet.contains(key)) continue
+                for (mesh in meshes) {
+                    if (mesh.type.isTransparent) drawMesh(mesh)
+                }
+            }
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
 
             fpsCounter++
             if (now - lastFpsTime > 500) {
                 currentFps = (fpsCounter * 1000 / (now - lastFpsTime)).toInt()
                 fpsCounter = 0
                 lastFpsTime = now
-                val biome = generator.biomeMapper.biomeAt(player.x.toInt(), player.z.toInt())
+                val biome = generator.biomeMapper.biomeAt(floorInt(player.x), floorInt(player.z))
                 surfaceView.post {
                     hud.update(player.x, player.y, player.z, dayNight.timeOfDay, biome,
                         inventory.selectedType, currentFps, blockCounts[inventory.selectedType.id])
@@ -304,6 +338,12 @@ class GameEngine(
         } catch (e: Exception) {
             Log.e("GameEngine", "onDrawFrame error: ${e.message}")
         }
+    }
+
+    private fun drawMesh(mesh: ChunkRenderer.MeshData) {
+        if (!mesh.uploaded) mesh.uploadToGL()
+        GLES30.glUniform1f(uWater, if (mesh.type == BlockType.WATER) 1f else 0f)
+        mesh.draw(attribPos, attribNorm, attribUV)
     }
 
     private fun update(dt: Float) {
@@ -328,11 +368,13 @@ class GameEngine(
             lastChunkUpdate = now
         }
 
+        // One chunk per frame: generate it (if new) and build its mesh.
         if (buildQueue.isNotEmpty()) {
             val key = buildQueue.removeFirst()
-            pendingChunks.remove(key)
+            if (world.blocksInChunk(key).isEmpty()) generateChunk(key)
             releaseMeshes(key)
             loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
+            refreshDrawOrder()
         }
 
         // A small number of rebuilt chunks per frame keeps the frame rate smooth.
@@ -340,9 +382,9 @@ class GameEngine(
         val perFrame = if (dirtyChunks.size > 8) 2 else 1
         repeat(perFrame) {
             if (dirtyChunks.isEmpty()) return@repeat
-            val it = dirtyChunks.iterator()
-            val key = it.next()
-            it.remove()
+            val iter = dirtyChunks.iterator()
+            val key = iter.next()
+            iter.remove()
             if (loadedChunks.containsKey(key)) {
                 releaseMeshes(key)
                 loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
@@ -357,7 +399,7 @@ class GameEngine(
     }
 
     private fun isInWater(px: Float, py: Float, pz: Float): Boolean =
-        world.getBlock(BlockPosition(px.toInt(), (py + 0.5f).toInt(), pz.toInt())) == BlockType.WATER
+        world.getBlock(BlockPosition(floorInt(px), floorInt(py + 0.5f), floorInt(pz))) == BlockType.WATER
 
     private fun applyPhysics(dt: Float) {
         player.gravityStep(dt)
@@ -377,48 +419,78 @@ class GameEngine(
 
     private fun isColliding(px: Float, py: Float, pz: Float): Boolean {
         val r = 0.3f
-        val minX = (px - r).toInt(); val maxX = (px + r).toInt()
-        val minY = py.toInt(); val maxY = (py + 1.7f).toInt()
-        val minZ = (pz - r).toInt(); val maxZ = (pz + r).toInt()
+        val minX = floorInt(px - r); val maxX = floorInt(px + r)
+        val minY = floorInt(py); val maxY = floorInt(py + 1.7f)
+        val minZ = floorInt(pz - r); val maxZ = floorInt(pz + r)
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
             if (world.getBlock(BlockPosition(x, y, z)).isSolid) return true
         }
         return false
     }
 
+    private fun playerChunk(): ChunkKey = ChunkKey(
+        Math.floorDiv(floorInt(player.x), world.chunkSize),
+        Math.floorDiv(floorInt(player.z), world.chunkSize)
+    )
+
+    private fun refreshDrawOrder() {
+        val pc = playerChunk()
+        drawOrder = loadedChunks.keys.sortedByDescending {
+            maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z))
+        }
+        drawOrderSet.clear()
+        drawOrderSet.addAll(drawOrder)
+    }
+
+    // Only queue chunks here. Generation runs one chunk per frame in update(),
+    // so the first load no longer freezes the game.
     private fun loadChunksAroundPlayer() {
-        val pc = ChunkKey(Math.floorDiv(player.x.toInt(), 16), Math.floorDiv(player.z.toInt(), 16))
+        val pc = playerChunk()
+        val needed = ArrayList<ChunkKey>()
         for (dx in -renderDistance..renderDistance) {
             for (dz in -renderDistance..renderDistance) {
                 val key = ChunkKey(pc.x + dx, pc.z + dz)
-                if (loadedChunks[key] == null && !pendingChunks.contains(key)) {
-                    if (world.blocksInChunk(key).isEmpty()) {
-                        // Trees and houses reach into the next chunk. Remember which
-                        // neighbours really got blocks, and rebuild only those.
-                        world.beginGeneration(key)
-                        generator.generateChunk(key, world)
-                        for (touched in world.endGeneration()) markDirty(touched, limited = true)
-                        world.applyPendingMods(key)
-                    }
-                    pendingChunks.add(key)
-                    buildQueue.add(key)
-                }
+                if (loadedChunks[key] == null) needed.add(key)
             }
         }
+        // Nearest chunks first: the ground under the player appears first.
+        needed.sortBy { maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z)) }
+        buildQueue.clear()
+        buildQueue.addAll(needed)
+
+        // Unload far chunks: free the mesh and the blocks. Edits stay pending.
         val toRemove = loadedChunks.keys.filter {
             maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z)) > renderDistance + 1
         }
-        for (k in toRemove) releaseMeshes(k)
+        for (k in toRemove) {
+            releaseMeshes(k)
+            world.unloadChunk(k)
+        }
+        refreshDrawOrder()
+    }
+
+    private fun generateChunk(key: ChunkKey) {
+        // Trees and houses reach into the next chunk. Remember which
+        // neighbours really got blocks, and rebuild only those.
+        world.beginGeneration(key)
+        generator.generateChunk(key, world)
+        for (touched in world.endGeneration()) markDirty(touched, limited = true)
+        world.applyPendingMods(key)
+    }
+
+    // Generate and build one chunk at once. Used for the spawn and the home button.
+    private fun ensureChunk(key: ChunkKey) {
+        if (world.blocksInChunk(key).isEmpty()) generateChunk(key)
+        if (loadedChunks[key] == null) {
+            releaseMeshes(key)
+            loadedChunks[key] = ChunkRenderer(world).buildChunkMeshes(key)
+            refreshDrawOrder()
+        }
     }
 
     // Delete the GL buffers of one chunk. Textures are shared and stay.
     private fun releaseMeshes(key: ChunkKey) {
         loadedChunks.remove(key)?.forEach { it.release() }
-    }
-
-    private fun releaseAllMeshes() {
-        for (meshes in loadedChunks.values) meshes.forEach { it.release() }
-        loadedChunks.clear()
     }
 
     fun breakBlock() {
@@ -483,9 +555,7 @@ class GameEngine(
         val cp = player.eyePos()
         val dir = player.forwardVector()
         var p = BlockPosition(
-            Math.floor((cp[0] + 0.5f).toDouble()).toInt(),
-            Math.floor((cp[1] + 0.5f).toDouble()).toInt(),
-            Math.floor((cp[2] + 0.5f).toDouble()).toInt()
+            floorInt(cp[0]), floorInt(cp[1]), floorInt(cp[2])
         )
         val sx = if (dir[0] > 0) 1 else -1
         val sy = if (dir[1] > 0) 1 else -1
@@ -516,6 +586,8 @@ class GameEngine(
 
     data class RayHit(val pos: BlockPosition, val normal: FloatArray)
 
+    // One save at a time: the autosave and the pause save may overlap.
+    @Synchronized
     fun saveWorld() {
         SaveManager.save(context, world, player, inventory.selectedType, seed, blockCounts)
     }
@@ -530,6 +602,13 @@ class GameEngine(
         GLES30.glLinkProgram(p)
         GLES30.glDeleteShader(v)
         GLES30.glDeleteShader(f)
+        val status = IntArray(1)
+        GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.e("GameEngine", "Program link error: ${GLES30.glGetProgramInfoLog(p)}")
+            GLES30.glDeleteProgram(p)
+            return 0
+        }
         return p
     }
 
@@ -547,24 +626,24 @@ class GameEngine(
         return sh
     }
 
+    // Floor for negative numbers too: toInt() would round toward zero.
+    private fun floorInt(v: Float): Int = Math.floor(v.toDouble()).toInt()
+
     companion object {
         const val VERTEX_SHADER = """
             #version 300 es
             layout(location=0) in vec3 aPos;
             layout(location=1) in vec3 aNorm;
             layout(location=2) in vec2 aUV;
-            layout(location=3) in float aAO;
             uniform mat4 uMVP;
             out vec3 vNorm;
             out vec2 vUV;
             out float vDist;
-            out float vAO;
             void main() {
                 gl_Position = uMVP * vec4(aPos, 1.0);
                 vNorm = aNorm;
                 vUV = aUV;
                 vDist = -(uMVP * vec4(aPos, 1.0)).z;
-                vAO = aAO;
             }
         """
 
@@ -574,7 +653,6 @@ class GameEngine(
             in vec3 vNorm;
             in vec2 vUV;
             in float vDist;
-            in float vAO;
             uniform vec3 uLightDir;
             uniform vec3 uLightColor;
             uniform float uAmbient;
@@ -583,6 +661,7 @@ class GameEngine(
             uniform float uFogEnd;
             uniform float uUnderwater;
             uniform float uTime;
+            uniform float uWater;
             uniform sampler2D uTex;
             out vec4 outColor;
             void main() {
@@ -594,14 +673,19 @@ class GameEngine(
                 vec3 halfVec = normalize(l + viewDir);
                 float spec = pow(max(dot(n, halfVec), 0.0), 32.0);
 
+                // Only water moves. Other blocks keep a steady texture.
                 vec2 uv = vUV;
-                uv.x += sin(uTime * 2.0 + vUV.y * 6.0) * 0.02;
-                uv.y += cos(uTime * 2.0 + vUV.x * 6.0) * 0.02;
+                if (uWater > 0.5) {
+                    uv.x += sin(uTime * 2.0 + vUV.y * 6.0) * 0.02;
+                    uv.y += cos(uTime * 2.0 + vUV.x * 6.0) * 0.02;
+                }
 
                 vec4 base = texture(uTex, uv);
+                // Cut out pixels with zero alpha (holes in leaves, tall grass).
+                if (base.a < 0.1) discard;
+
                 vec3 lit = base.rgb * (uAmbient + diff * uLightColor);
                 lit += vec3(1.0, 1.0, 1.0) * spec * 0.15;
-                lit *= vAO;
                 lit = (lit - 0.5) * 1.1 + 0.5;
 
                 if (uUnderwater > 0.5) {

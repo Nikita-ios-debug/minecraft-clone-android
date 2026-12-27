@@ -60,6 +60,26 @@ class JoystickView(context: Context) : View(context) {
         canvas.drawCircle(stickX, stickY, stickRadius, stickPaint)
     }
 
+    fun reset() {
+        stickX = width / 2f
+        stickY = height / 2f
+        vector[0] = 0f
+        vector[1] = 0f
+        magnitude = 0f
+        invalidate()
+    }
+
+    // Leaving the game must not leave the stick pushed.
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != View.VISIBLE) reset()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        reset()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val cx = width / 2f
         val cy = height / 2f

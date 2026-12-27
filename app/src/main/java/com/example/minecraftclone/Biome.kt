@@ -6,23 +6,7 @@ enum class Biome(val displayName: String, val baseHeight: Int, val treeDensity: 
     DESERT("Пустыня", 4, 0.0),
     MOUNTAINS("Горы", 12, 0.002),
     TUNDRA("Тундра", 3, 0.001),
-    OCEAN("Океан", -2, 0.0);
-
-    fun surfaceBlock(): BlockType = when (this) {
-        PLAINS, FOREST -> BlockType.GRASS
-        DESERT -> BlockType.SAND
-        MOUNTAINS -> BlockType.STONE
-        TUNDRA -> BlockType.DIRT
-        OCEAN -> BlockType.SAND
-    }
-
-    fun subSurfaceBlock(): BlockType = when (this) {
-        PLAINS, FOREST -> BlockType.DIRT
-        DESERT -> BlockType.SAND
-        MOUNTAINS -> BlockType.STONE
-        TUNDRA -> BlockType.DIRT
-        OCEAN -> BlockType.SAND
-    }
+    OCEAN("Океан", -2, 0.0)
 }
 
 class BiomeMapper(seed: Int) {

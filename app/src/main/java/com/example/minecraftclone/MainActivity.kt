@@ -59,7 +59,17 @@ class MainActivity : Activity() {
         hud.isClickable = false
         hud.isFocusable = false
 
-        jumpBtn = makeButton("⤒") { engine.player.jump(); SoundManager.playJump() }
+        // The engine exists before any button can be tapped.
+        engine = GameEngine(this, surfaceView, joystickLeft, inventory, hud)
+
+        // -1 means the player never picked a level: the engine then picks one by memory.
+        val quality = getSharedPreferences("settings", MODE_PRIVATE).getInt("quality", -1)
+        if (quality >= 0) engine.setQuality(quality)
+
+        jumpBtn = makeButton("⤒") {
+            surfaceView.queueEvent { engine.player.jump() }
+            SoundManager.playJump()
+        }
         // Block changes touch world data and GL buffers, so they run on the GL thread.
         breakBtn = makeButton("⛏") { surfaceView.queueEvent { engine.breakBlock() } }
         placeBtn = makeButton("🧱") { surfaceView.queueEvent { engine.placeBlock() } }
@@ -67,7 +77,7 @@ class MainActivity : Activity() {
             runActive = !runActive
             engine.setRunMode(runActive)
         }
-        homeBtn = makeButton("🏠") { engine.teleportToSpawn() }
+        homeBtn = makeButton("🏠") { surfaceView.queueEvent { engine.teleportToSpawn() } }
 
         root.addView(jumpBtn)
         root.addView(breakBtn)
@@ -86,16 +96,10 @@ class MainActivity : Activity() {
 
         setContentView(root)
 
-        engine = GameEngine(this, surfaceView, joystickLeft, inventory, hud)
         engine.setLookJoystick(joystickRight)
-        surfaceView.engine = engine
         surfaceView.setRenderer(engine)
 
-        // -1 means the player never picked a level: the engine then picks one by memory.
-        val quality = getSharedPreferences("settings", MODE_PRIVATE).getInt("quality", -1)
-        if (quality >= 0) engine.setQuality(quality)
-
-        layoutForOrientation(resources.configuration.orientation)
+        layoutForOrientation()
 
         Thread {
             engine.initialize()
@@ -131,10 +135,11 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        layoutForOrientation(newConfig.orientation)
+        layoutForOrientation()
     }
 
-    private fun layoutForOrientation(orientation: Int) {
+    // The same layout works in both orientations; the sizes follow the short side.
+    private fun layoutForOrientation() {
         val w = resources.displayMetrics.widthPixels
         val h = resources.displayMetrics.heightPixels
         val shortSide = minOf(w, h)
@@ -200,6 +205,15 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         if (::surfaceView.isInitialized) surfaceView.onPause()
-        if (::engine.isInitialized) engine.saveWorld()
+        // Save on a worker thread, but wait for it a short time, so the data is
+        // not lost when Android kills the process after onPause.
+        if (::engine.isInitialized && engine.isReady) {
+            val t = Thread { engine.saveWorld() }
+            t.start()
+            try {
+                t.join(800)
+            } catch (_: InterruptedException) {
+            }
+        }
     }
 }

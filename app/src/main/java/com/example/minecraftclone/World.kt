@@ -1,33 +1,31 @@
 package com.example.minecraftclone
 
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 data class ChunkKey(val x: Int, val z: Int)
 
 class World {
-    val blockSize = 1.0f
     val chunkSize = 16
 
     // Blocks are grouped by chunk, so a chunk lookup never scans the whole map.
     private val chunks = ConcurrentHashMap<Long, ConcurrentHashMap<BlockPosition, BlockType>>()
 
-    // Concurrent set: the GL thread adds blocks while the UI thread saves.
-    val modifiedBlocks: MutableSet<BlockPosition> =
-        Collections.newSetFromMap(ConcurrentHashMap<BlockPosition, Boolean>())
+    // Player edits, grouped by chunk. Small on purpose: a chunk that unloads
+    // moves its edits to pendingMods, so memory does not grow while travelling.
+    private val edits = ConcurrentHashMap<Long, ConcurrentHashMap<BlockPosition, BlockType>>()
 
-    // Blocks from the save file. They wait for their chunk to be generated.
-    // This way terrain generation cannot overwrite them.
-    // Grouped by chunk, so a chunk only scans its own pending blocks.
+    // Blocks from the save file or from an unloaded chunk. They wait for their
+    // chunk to be generated, so terrain generation cannot overwrite them.
     private val pendingMods = ConcurrentHashMap<Long, ConcurrentHashMap<BlockPosition, BlockType>>()
-
-    fun chunkKey(pos: BlockPosition): ChunkKey =
-        ChunkKey(Math.floorDiv(pos.x, chunkSize), Math.floorDiv(pos.z, chunkSize))
 
     // Chunk whose generation is running now. Blocks written outside it are recorded,
     // so only the neighbours that really changed get rebuilt.
+    @Volatile
     private var generationOwner: Long? = null
     private val crossChunkWrites = ConcurrentHashMap.newKeySet<Long>()
+
+    fun chunkKey(pos: BlockPosition): ChunkKey =
+        ChunkKey(Math.floorDiv(pos.x, chunkSize), Math.floorDiv(pos.z, chunkSize))
 
     fun beginGeneration(key: ChunkKey) {
         crossChunkWrites.clear()
@@ -61,7 +59,9 @@ class World {
         } else {
             chunks.getOrPut(index) { ConcurrentHashMap() }[pos] = type
         }
-        if (markModified) modifiedBlocks.add(pos)
+        if (markModified) {
+            edits.getOrPut(index) { ConcurrentHashMap() }[pos] = type
+        }
     }
 
     fun addPendingMod(pos: BlockPosition, type: BlockType) {
@@ -75,13 +75,23 @@ class World {
         for ((pos, type) in pending) setBlock(type, pos, true)
     }
 
+    // Free the blocks of a chunk that is far away. The edits stay as pending,
+    // so they come back with the terrain when the chunk loads again.
+    fun unloadChunk(key: ChunkKey) {
+        val index = chunkIndex(key)
+        edits.remove(index)?.let { changed ->
+            if (changed.isNotEmpty()) {
+                pendingMods.getOrPut(index) { ConcurrentHashMap() }.putAll(changed)
+            }
+        }
+        chunks.remove(index)
+    }
+
     // Every change of this world, ready to be written to the save file.
     fun allModifications(): Map<BlockPosition, BlockType> {
         val result = HashMap<BlockPosition, BlockType>()
-        for (pos in modifiedBlocks) result[pos] = getBlock(pos)
-        for (chunk in pendingMods.values) {
-            for ((pos, type) in chunk) result[pos] = type
-        }
+        for (chunk in edits.values) result.putAll(chunk)
+        for (chunk in pendingMods.values) result.putAll(chunk)
         return result
     }
 

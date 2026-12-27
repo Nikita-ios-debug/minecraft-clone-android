@@ -47,7 +47,7 @@ class MainMenuActivity : Activity() {
         val versionText = findViewById<TextView>(R.id.versionText)
         btnQuality = findViewById(R.id.btnQuality)
 
-        versionText.text = "v6.0"
+        versionText.text = getString(R.string.menu_version)
 
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         quality = prefs.getInt("quality", 1)

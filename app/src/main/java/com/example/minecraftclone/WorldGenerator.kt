@@ -21,10 +21,13 @@ class WorldGenerator(val seed: Int) {
     private val structureNoise = PerlinNoise(seed + 90)
 
     private val heightCache = HashMap<Long, Int>()
+    // The cache must not grow without end while the player travels.
+    private val maxHeightCache = 200_000
 
     fun surfaceHeight(x: Int, z: Int): Int {
         val key = (x.toLong() shl 32) xor (z.toLong() and 0xFFFFFFFFL)
         heightCache[key]?.let { return it }
+        if (heightCache.size > maxHeightCache) heightCache.clear()
 
         val b = biomeMapper.biomeAt(x, z)
         val s = 0.015

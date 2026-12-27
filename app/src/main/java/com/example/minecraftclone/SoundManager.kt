@@ -55,6 +55,5 @@ object SoundManager {
     }
 
     fun playPlace() = play(150f, 0.08f, SoundType.POP)
-    fun playStep() = play(70f, 0.06f, SoundType.STEP)
     fun playJump() = play(200f, 0.1f, SoundType.POP)
 }
