@@ -27,8 +27,8 @@ class InventoryView(context: Context) : View(context) {
     private val rows = 2
     private val cols = 8
     private val padding = 5f * resources.displayMetrics.density
-
-    // Cell size follows the measured width, so the panel never leaves the screen.
+    // Base cell is 40 dp. The real size follows the measured width.
+    private val baseCell = 40f * resources.displayMetrics.density
     private var cellSize = 0f
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -41,17 +41,14 @@ class InventoryView(context: Context) : View(context) {
         color = Color.argb(160, 10, 20, 35)
     }
 
-    // Desired size, kept small enough for a phone in landscape. Base cell is 40 dp.
-    private fun desiredWidth(): Int =
-        (cols * (40f * resources.displayMetrics.density + padding) + padding).toInt()
-
+    // Desired size, kept small enough for a phone in landscape.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val desireW = desiredWidth()
-        val cell = 40f * resources.displayMetrics.density
-        val desireH = (rows * (cell + padding) + padding).toInt()
-        val w = View.resolveSize(desireW, widthMeasureSpec)
-        val h = View.resolveSize(desireH, heightMeasureSpec)
-        setMeasuredDimension(w, h)
+        val desireW = (cols * (baseCell + padding) + padding).toInt()
+        val desireH = (rows * (baseCell + padding) + padding).toInt()
+        setMeasuredDimension(
+            View.resolveSize(desireW, widthMeasureSpec),
+            View.resolveSize(desireH, heightMeasureSpec)
+        )
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

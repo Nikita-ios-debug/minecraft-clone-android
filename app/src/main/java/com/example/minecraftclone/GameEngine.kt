@@ -42,7 +42,6 @@ class GameEngine(
 
     // Far to near order of the loaded chunks, for the transparent draw pass.
     private var drawOrder: List<ChunkKey> = emptyList()
-    private val drawOrderSet = HashSet<ChunkKey>()
 
     private var program = 0
     private var attribPos = 0
@@ -211,7 +210,6 @@ class GameEngine(
             buildQueue.clear()
             dirtyChunks.clear()
             drawOrder = emptyList()
-            drawOrderSet.clear()
             lastChunkUpdate = 0L
         } catch (e: Exception) {
             Log.e("GameEngine", "onSurfaceCreated error: ${e.message}")
@@ -308,16 +306,10 @@ class GameEngine(
             }
 
             // Transparent faces last, far to near, so water and glass blend in order.
+            // drawOrder lists every loaded chunk, so no chunk is skipped here.
             GLES30.glDisable(GLES30.GL_CULL_FACE)
             for (key in drawOrder) {
                 val meshes = loadedChunks[key] ?: continue
-                for (mesh in meshes) {
-                    if (mesh.type.isTransparent) drawMesh(mesh)
-                }
-            }
-            // Chunks built after the last sort: draw them too.
-            for ((key, meshes) in loadedChunks) {
-                if (drawOrderSet.contains(key)) continue
                 for (mesh in meshes) {
                     if (mesh.type.isTransparent) drawMesh(mesh)
                 }
@@ -433,13 +425,12 @@ class GameEngine(
         Math.floorDiv(floorInt(player.z), world.chunkSize)
     )
 
+    // Called after every change of loadedChunks, so drawOrder always matches it.
     private fun refreshDrawOrder() {
         val pc = playerChunk()
         drawOrder = loadedChunks.keys.sortedByDescending {
             maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z))
         }
-        drawOrderSet.clear()
-        drawOrderSet.addAll(drawOrder)
     }
 
     // Only queue chunks here. Generation runs one chunk per frame in update(),
