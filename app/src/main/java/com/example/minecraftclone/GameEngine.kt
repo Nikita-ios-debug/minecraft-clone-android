@@ -1041,8 +1041,11 @@ class GameEngine(
                 mob.chase(player.x, player.z, dt)
             }
         } else if (mob.attackCooldown <= 0f) {
-            mob.attackCooldown = 1.2f
-            damagePlayer(3f)
+            // A wall between the two stops the hit: no damage through blocks.
+            if (hasLineOfSight(mob)) {
+                mob.attackCooldown = 1.2f
+                damagePlayer(3f)
+            }
         }
 
         // Stand on the ground.
@@ -1058,6 +1061,30 @@ class GameEngine(
             lastMobSound = now
             SoundManager.playMob(MobKind.ZOMBIE)
         }
+    }
+
+    // True when no solid block stands between the zombie head and the player eyes.
+    private fun hasLineOfSight(mob: Mob): Boolean {
+        val fromX = mob.x
+        val fromY = mob.y + mob.kind.height * mob.scale * 0.7f
+        val fromZ = mob.z
+        val toX = player.x
+        val toY = player.y + Player.EYE_HEIGHT
+        val toZ = player.z
+        val dx = toX - fromX
+        val dy = toY - fromY
+        val dz = toZ - fromZ
+        val distance = Math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+        // One check every 0.2 of a block: a one block wall is never missed.
+        val steps = (distance / 0.2f).toInt().coerceAtLeast(1)
+        for (i in 1 until steps) {
+            val t = i / steps.toFloat()
+            val x = floorInt(fromX + dx * t)
+            val y = floorInt(fromY + dy * t)
+            val z = floorInt(fromZ + dz * t)
+            if (world.getBlock(x, y, z).isSolid) return false
+        }
+        return true
     }
 
     private fun maybeSpawnMob(key: ChunkKey) {
