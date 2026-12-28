@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.minecraftclone"
         minSdk = 21
         targetSdk = 35
-        versionCode = 8
-        versionName = "8.0"
+        versionCode = 9
+        versionName = "9.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
