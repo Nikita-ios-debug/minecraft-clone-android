@@ -713,12 +713,11 @@ class GameEngine(
         val tool = heldTool?.let {
             "${it.icon} ${it.displayName}  ${itemDurability.get(it.id)}/${it.durability}"
         } ?: ""
-        val rain = weather.strength
         surfaceView.post {
             hud.update(px, py, pz, time, clock, biome, selected, fps, count,
                 facing, speed, target, quality, soundOn, day, hudOn, fpsOn,
                 world, underwater, savedAt, coordsOn, creativeOn, placed, broken, distance, hp,
-                tool, rain)
+                tool, weather.strength)
         }
     }
 

@@ -95,6 +95,8 @@ class MainMenuActivity : Activity() {
 
         playButton = panelButton(getString(R.string.menu_play), Palette.ACCENT, 19f).apply {
             setTextColor(Palette.TEXT)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setOnClickListener {
                 SoundManager.playClick()
                 WorldStore.current(this@MainMenuActivity)
@@ -104,8 +106,6 @@ class MainMenuActivity : Activity() {
         val playParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58f))
         playParams.bottomMargin = dp(10f)
         card.addView(playButton, playParams)
-        playButton.maxLines = 1
-        playButton.ellipsize = TextUtils.TruncateAt.END
 
         worldButton = panelButton(getString(R.string.menu_worlds), Palette.BLUE, 15f).apply {
             setOnClickListener {
@@ -141,53 +141,43 @@ class MainMenuActivity : Activity() {
             setPadding(0, dp(16f), 0, 0)
         }
 
-        if (wide) {
-            // Landscape: logo and name on the left, the buttons on the right.
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(28f), dp(10f), dp(28f), dp(10f))
-            }
-            row.addView(header, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val side = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        side.addView(card, LinearLayout.LayoutParams(
+            cardWidth(wide), LinearLayout.LayoutParams.WRAP_CONTENT))
+        side.addView(footer)
 
-            val side = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            side.addView(card, LinearLayout.LayoutParams(
-                cardWidth(), LinearLayout.LayoutParams.WRAP_CONTENT))
-            side.addView(footer)
+        // Landscape puts the name and the buttons side by side, portrait one under another.
+        val container = LinearLayout(this).apply {
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = if (wide) Gravity.CENTER_VERTICAL else Gravity.CENTER
+            setPadding(dp(if (wide) 28f else 20f), dp(if (wide) 10f else 18f),
+                dp(if (wide) 28f else 20f), dp(if (wide) 10f else 18f))
+        }
+        if (wide) {
+            container.addView(header, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             val sideParams = LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             sideParams.marginStart = dp(16f)
-            row.addView(side, sideParams)
-
-            root.addView(row, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            container.addView(side, sideParams)
         } else {
-            val column = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
-            }
-            column.addView(header)
-            column.addView(card, LinearLayout.LayoutParams(
-                cardWidth(), LinearLayout.LayoutParams.WRAP_CONTENT))
-            column.addView(footer)
-            root.addView(column, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            container.addView(header)
+            container.addView(side)
         }
+        root.addView(container, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         updatePlayButton()
     }
 
     // Width of the button card: one column in portrait, half of the screen in landscape.
-    private fun cardWidth(): Int {
+    private fun cardWidth(wide: Boolean): Int {
         val screenDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val room = if (landscape) screenDp / 2 - 56 else screenDp - 48
-        val limit = if (landscape) 420 else 340
+        val room = if (wide) screenDp / 2 - 56 else screenDp - 48
+        val limit = if (wide) 420 else 340
         return dp(minOf(limit, maxOf(240, room)).toFloat())
     }
 

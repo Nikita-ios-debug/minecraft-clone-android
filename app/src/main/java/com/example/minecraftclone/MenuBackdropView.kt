@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
 import android.util.AttributeSet
@@ -23,36 +22,30 @@ class MenuBackdropView @JvmOverloads constructor(
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val block = Paint()
-    private val skyPaint = Paint()
     private val sky = Paint()
+    private val skyShader = Paint()
     private val glow = Paint()
     private val vignette = Paint()
-    private val rect = RectF()
-
-    private var skyShader: Shader? = null
-    private var glowShader: Shader? = null
-    private var vignetteShader: Shader? = null
 
     // x, y, radius, phase
     private val stars = ArrayList<FloatArray>()
     // x, y, width, speed
     private val clouds = ArrayList<FloatArray>()
 
-    private var groundTop: Float = 0.5f
-    private var startedAt = 0L
-
-    init {
-        startedAt = SystemClock.uptimeMillis()
-    }
+    private var sunX = 0f
+    private var sunY = 0f
+    private var groundTop = 0f
+    private val startedAt = SystemClock.uptimeMillis()
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val width = w.toFloat()
         val height = h.toFloat()
         // The sun sits above the button card in landscape, clear of the logo in portrait.
-        val sunX = width * (if (width > height) 0.62f else 0.78f)
-        val sunY = height * (if (width > height) 0.16f else 0.20f)
+        val wide = width > height
+        sunX = width * (if (wide) 0.62f else 0.78f)
+        sunY = height * (if (wide) 0.16f else 0.20f)
 
-        skyShader = LinearGradient(
+        skyShader.shader = LinearGradient(
             0f, 0f, 0f, height,
             intArrayOf(
                 0xFF050B18.toInt(),
@@ -64,13 +57,13 @@ class MenuBackdropView @JvmOverloads constructor(
             floatArrayOf(0f, 0.34f, 0.58f, 0.78f, 1f),
             Shader.TileMode.CLAMP
         )
-        glowShader = RadialGradient(
+        glow.shader = RadialGradient(
             sunX, sunY, max(width, height) * 0.42f,
             intArrayOf(0x66FFD9A0, 0x22FFD9A0, 0x00FFD9A0),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP
         )
-        vignetteShader = RadialGradient(
+        vignette.shader = RadialGradient(
             width * 0.5f, height * 0.52f, max(width, height) * 0.78f,
             intArrayOf(0x00000000, 0x00000000, 0x66000000),
             floatArrayOf(0f, 0.62f, 1f),
@@ -79,8 +72,7 @@ class MenuBackdropView @JvmOverloads constructor(
 
         stars.clear()
         val random = Random(7)
-        val count = 70
-        for (i in 0 until count) {
+        repeat(70) {
             stars.add(
                 floatArrayOf(
                     random.nextFloat() * width,
@@ -93,7 +85,7 @@ class MenuBackdropView @JvmOverloads constructor(
 
         clouds.clear()
         val cloudRandom = Random(21)
-        for (i in 0 until 5) {
+        repeat(5) {
             clouds.add(
                 floatArrayOf(
                     cloudRandom.nextFloat() * (width + height * 0.6f),
@@ -107,7 +99,7 @@ class MenuBackdropView @JvmOverloads constructor(
         groundTop = height * 0.62f
     }
 
-    // Height of the voxel ground at a fraction of the width, 0..1.
+    // Height of the voxel ground at a part of the width.
     private fun groundAt(t: Float): Float =
         groundTop + height * (0.045f * sin(t * 5.9f + 0.4f) + 0.018f * sin(t * 13.1f + 1.7f))
 
@@ -117,18 +109,10 @@ class MenuBackdropView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
         val time = (SystemClock.uptimeMillis() - startedAt) / 1000f
 
-        sky.color = Color.TRANSPARENT
-        sky.shader = skyShader
-        canvas.drawRect(0f, 0f, w, h, sky)
-        sky.shader = null
+        canvas.drawRect(0f, 0f, w, h, skyShader)
 
         // Warm sun light near the horizon.
-        glow.shader = glowShader
         canvas.drawRect(0f, 0f, w, h, glow)
-        glow.shader = null
-
-        val sunX = w * (if (w > h) 0.62f else 0.78f)
-        val sunY = h * (if (w > h) 0.16f else 0.20f)
         fill.color = 0xFFFFE3B0.toInt()
         canvas.drawCircle(sunX, sunY, h * 0.045f, fill)
         fill.color = 0x88FFF4D0.toInt()
@@ -142,20 +126,17 @@ class MenuBackdropView @JvmOverloads constructor(
         }
 
         // Blocky clouds drift slowly.
-        block.color = 0x88FFFFFF.toInt()
         for (cloud in clouds) {
             val span = w + cloud[2] * 2f
-            val x = (cloud[0] + time * cloud[3] * 12f) % span - cloud[2]
-            drawCloud(canvas, x, cloud[1], cloud[2])
+            drawCloud(canvas, (cloud[0] + time * cloud[3] * 12f) % span - cloud[2],
+                cloud[1], cloud[2])
         }
 
         drawHills(canvas, w, h)
         drawGround(canvas, w, h)
         drawTrees(canvas, w, h)
 
-        vignette.shader = vignetteShader
         canvas.drawRect(0f, 0f, w, h, vignette)
-        vignette.shader = null
 
         if (isShown) postInvalidateDelayed(50)
     }
@@ -172,18 +153,13 @@ class MenuBackdropView @JvmOverloads constructor(
 
     // Three layers of blocky hills, each one darker and closer than the last.
     private fun drawHills(canvas: Canvas, w: Float, h: Float) {
-        val layers = intArrayOf(
-            0x993B6A5A.toInt(),
-            0xCC244A44.toInt(),
-            0xE6142E2A.toInt()
-        )
+        val layers = intArrayOf(0x993B6A5A.toInt(), 0xCC244A44.toInt(), 0xE6142E2A.toInt())
         for (layer in layers.indices) {
             val top = h * (0.44f + layer * 0.06f)
             val amp = h * (0.10f - layer * 0.02f)
             val step = w / 34f
             block.color = layers[layer]
             var x = 0f
-            var index = 0
             while (x < w) {
                 val t = (x / w) * 6.28f
                 val wave = sin(t * (1.3f + layer * 0.4f) + layer) * 0.6f +
@@ -191,7 +167,6 @@ class MenuBackdropView @JvmOverloads constructor(
                 val y = top - amp * (wave + 1f) * 0.5f
                 canvas.drawRect(x, y, x + step + 1f, h, block)
                 x += step
-                index++
             }
         }
     }
@@ -203,19 +178,19 @@ class MenuBackdropView @JvmOverloads constructor(
         var x = 0f
         var index = 0
         while (x < w) {
-            val t = ((x + step * 0.5f) / w)
-            val top = groundAt(t)
+            val top = groundAt((x + step * 0.5f) / w)
             var y = top
             var row = 0
             while (y < h) {
                 val shade = 0.94f + 0.06f * (((index * 37 + row * 11) % 7) / 6f)
-                val color = when {
-                    row == 0 -> shadeOf(0xFF4E9C46.toInt(), shade)
-                    row == 1 -> shadeOf(0xFF3C7A38.toInt(), shade)
-                    row == 2 -> shadeOf(0xFF6B4A2F.toInt(), shade)
-                    else -> shadeOf(0xFF573A24.toInt(), shade)
-                }
-                block.color = color
+                block.color = darken(
+                    when (row) {
+                        0 -> 0xFF4E9C46.toInt()
+                        1 -> 0xFF3C7A38.toInt()
+                        2 -> 0xFF6B4A2F.toInt()
+                        else -> 0xFF573A24.toInt()
+                    }, shade
+                )
                 canvas.drawRect(x, y, x + cell + 1f, y + cell + 1f, block)
                 // A lighter edge gives each block a top face.
                 block.color = Color.argb(if (row < 2) 40 else 22, 255, 255, 255)
@@ -230,31 +205,17 @@ class MenuBackdropView @JvmOverloads constructor(
 
     // Two simple voxel trees near the sides, so the middle stays free for the buttons.
     private fun drawTrees(canvas: Canvas, w: Float, h: Float) {
-        val positions = floatArrayOf(0.09f, 0.92f)
-        for ((i, p) in positions.withIndex()) {
+        for (p in floatArrayOf(0.09f, 0.92f)) {
             val bx = w * p
             val baseY = groundAt(p)
             val unit = h * 0.05f
             block.color = 0xFF4A3220.toInt()
             canvas.drawRect(bx - unit * 0.3f, baseY - unit * 2f, bx + unit * 0.3f, baseY, block)
-            block.color = 0xFF2F6B3A.toInt()
+            block.color = 0xFF2B5F34.toInt()
             canvas.drawRect(bx - unit * 1.2f, baseY - unit * 3.2f, bx + unit * 1.2f, baseY - unit * 1.9f, block)
             block.color = 0xFF3E8C4A.toInt()
             canvas.drawRect(bx - unit * 0.9f, baseY - unit * 3.9f, bx + unit * 0.9f, baseY - unit * 3.1f, block)
-            block.color = 0xFF2B5F34.toInt()
             canvas.drawRect(bx - unit * 0.45f, baseY - unit * 4.4f, bx + unit * 0.45f, baseY - unit * 3.8f, block)
-            if (i == 0) {
-                block.color = 0x33FFFFFF
-                canvas.drawRect(bx - unit * 1.2f, baseY - unit * 3.2f, bx + unit * 1.2f, baseY - unit * 3.05f, block)
-            }
         }
     }
-
-    private fun shadeOf(color: Int, factor: Float): Int =
-        Color.argb(
-            Color.alpha(color),
-            (Color.red(color) * factor).toInt().coerceIn(0, 255),
-            (Color.green(color) * factor).toInt().coerceIn(0, 255),
-            (Color.blue(color) * factor).toInt().coerceIn(0, 255)
-        )
 }

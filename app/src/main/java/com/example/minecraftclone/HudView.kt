@@ -62,6 +62,14 @@ class HudView(context: Context) : View(context) {
         strokeWidth = 1.6f * density
         strokeCap = Paint.Cap.ROUND
     }
+    // Fixed drops: x and y as a part of the screen, then the fall speed.
+    private val rainDrops = ArrayList<FloatArray>(150).apply {
+        val random = java.util.Random(11L)
+        repeat(150) {
+            add(floatArrayOf(random.nextFloat(), random.nextFloat(),
+                900f + 500f * random.nextFloat()))
+        }
+    }
 
     // Hearts: ten of them, two health points each.
     private val heartPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -93,13 +101,9 @@ class HudView(context: Context) : View(context) {
         val slant = 11f * density
         rainPaint.color = Color.argb((70 + 70 * rain).toInt(), 200, 225, 255)
         for (i in 0 until count) {
-            var s = i * 1103515245 + 12345
-            s = s xor (s ushr 13)
-            val rx = ((s ushr 8) and 0xFFFF) / 65535f
-            val ry = ((s ushr 20) and 0xFFF) / 4095f
-            val speed = 900f + 500f * ((s and 0xFF) / 255f)
-            val x = (rx * (w + slant) + t * 120f) % (w + slant)
-            val y = (ry * (h + len) + t * speed) % (h + len) - len
+            val drop = rainDrops[i]
+            val x = (drop[0] * (w + slant) + t * 120f) % (w + slant)
+            val y = (drop[1] * (h + len) + t * drop[2]) % (h + len) - len
             canvas.drawLine(x, y, x - slant, y + len, rainPaint)
         }
         // The info chips come twice a second: keep the drops moving in between.
