@@ -35,8 +35,10 @@ class MainActivity : Activity() {
     private lateinit var pauseBtn: Button
     private var runActive = false
     private var worldName = ""
-    // Space taken by the cutout and the gesture bar.
+    // Space taken by the cutout and the system bars.
+    private var insetLeft = 0
     private var insetTop = 0
+    private var insetRight = 0
     private var insetBottom = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -196,21 +198,31 @@ class MainActivity : Activity() {
 
     // Read the size of the cutout and the system bars on every Android version.
     private fun readInsets(insets: WindowInsets) {
+        val left: Int
         val top: Int
+        val right: Int
         val bottom: Int
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val bars = insets.getInsets(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            left = bars.left
             top = bars.top
+            right = bars.right
             bottom = bars.bottom
         } else {
             @Suppress("DEPRECATION")
+            left = insets.systemWindowInsetLeft
+            @Suppress("DEPRECATION")
             top = insets.systemWindowInsetTop
+            @Suppress("DEPRECATION")
+            right = insets.systemWindowInsetRight
             @Suppress("DEPRECATION")
             bottom = insets.systemWindowInsetBottom
         }
-        if (top != insetTop || bottom != insetBottom) {
+        if (left != insetLeft || top != insetTop || right != insetRight || bottom != insetBottom) {
+            insetLeft = left
             insetTop = top
+            insetRight = right
             insetBottom = bottom
             layoutForOrientation()
         }
@@ -331,23 +343,27 @@ class MainActivity : Activity() {
         layoutForOrientation()
     }
 
-    // Left side: walk stick and the three work buttons above it.
-    // Right side: look stick and the four action buttons in a square.
+    // The game is landscape only. Every button sits around a stick, like a gamepad:
+    // the work buttons in a fan over the left stick, the action buttons in a
+    // diamond over the right stick.
     private fun layoutForOrientation() {
         val metrics = resources.displayMetrics
-        val shortDp = (minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density).toInt()
+        val screenW = metrics.widthPixels
+        val shortDp = (minOf(screenW, metrics.heightPixels) / metrics.density).toInt()
 
-        val stickDp = (shortDp * 0.34f).toInt().coerceIn(126, 216)
+        val stickDp = (shortDp * 0.34f).toInt().coerceIn(112, 176)
         val stick = dp(stickDp.toFloat())
-        val edge = dp(14f)
-        val bottom = dp(12f) + insetBottom
         val gap = dp(10f)
+        val bottom = dp(12f) + insetBottom
+        val leftEdge = dp(14f) + insetLeft
+        val rightEdge = dp(14f) + insetRight
 
+        // Two sticks in the bottom corners.
         joystickLeft.layoutParams = FrameLayout.LayoutParams(stick, stick, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(edge, 0, 0, bottom)
+            setMargins(leftEdge, 0, 0, bottom)
         }
         joystickRight.layoutParams = FrameLayout.LayoutParams(stick, stick, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, edge, bottom)
+            setMargins(0, 0, rightEdge, bottom)
         }
 
         inventory.layoutParams = FrameLayout.LayoutParams(
@@ -356,50 +372,54 @@ class MainActivity : Activity() {
             bottomMargin = bottom + dp(4f)
         }
 
-        val action = dp((shortDp * 0.16f).toInt().coerceIn(54, 72).toFloat())
-        val cluster = bottom + stick + dp(14f)
-        val right = edge
-        val left = edge + action + gap
-        val top2 = cluster + action + gap
+        val action = dp((shortDp * 0.15f).toInt().coerceIn(50, 68).toFloat())
+        val small = (action * 0.88f).toInt()
 
-        // Break and place in the lower row, jump and run above them.
-        breakBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, right, cluster)
-        }
-        placeBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, left, cluster)
-        }
-        jumpBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, right, top2)
-        }
-        runBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, left, top2)
+        // Stick centres, measured from the bottom left corner of the screen.
+        val leftCx = leftEdge + stick / 2
+        val rightCx = screenW - rightEdge - stick / 2
+        val cy = bottom + stick / 2
+
+        // Craft, tools and furnace in a fan on the inner side of the left
+        // stick, so the fan never leaves the screen.
+        val radius = stick / 2 + gap + small / 2
+        val fan = listOf(craftBtn to 0.0, toolBtn to 45.0, furnaceBtn to 90.0)
+        for ((button, angle) in fan) {
+            val rad = Math.toRadians(angle)
+            val cx = leftCx + (radius * Math.cos(rad)).toInt()
+            val by = cy + (radius * Math.sin(rad)).toInt()
+            place(button, small, cx - small / 2, by - small / 2)
         }
 
-        // Craft, tools and furnace in one column on the left.
-        val small = (action * 0.86f).toInt()
-        craftBtn.layoutParams = FrameLayout.LayoutParams(small, small, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(edge, 0, 0, cluster)
-        }
-        toolBtn.layoutParams = FrameLayout.LayoutParams(small, small, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(edge, 0, 0, cluster + small + gap)
-        }
-        furnaceBtn.layoutParams = FrameLayout.LayoutParams(small, small, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(edge, 0, 0, cluster + small + small + gap * 2)
-        }
+        // Jump on top, run below, break on the right and place on the left,
+        // all in a diamond over the right stick.
+        val spread = (action * 0.62f).toInt()
+        val diamondY = bottom + stick + gap + action / 2 + spread
+        place(jumpBtn, action, rightCx - action / 2, diamondY + spread - action / 2)
+        place(runBtn, action, rightCx - action / 2, diamondY - spread - action / 2)
+        place(breakBtn, action, rightCx + spread - action / 2, diamondY - action / 2)
+        place(placeBtn, action, rightCx - spread - action / 2, diamondY - action / 2)
 
         // Pause and home at the top right, below the cutout.
         val topEdge = dp(12f) + insetTop
         val topSize = dp(44f)
         pauseBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, topEdge, edge, 0)
+            setMargins(0, topEdge, rightEdge, 0)
         }
         homeBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, topEdge, edge + topSize + gap, 0)
+            setMargins(0, topEdge, rightEdge + topSize + gap, 0)
         }
 
         hud.post { hud.invalidate() }
         root.requestLayout()
+    }
+
+    // Put a button at an exact spot, counted from the bottom left corner.
+    private fun place(view: android.view.View, size: Int, left: Int, bottom: Int) {
+        view.layoutParams = FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = left
+            bottomMargin = bottom
+        }
     }
 
     private fun makeButton(text: String, description: String, onClick: () -> Unit = {}): Button {
