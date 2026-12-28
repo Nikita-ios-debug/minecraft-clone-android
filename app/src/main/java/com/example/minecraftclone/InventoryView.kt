@@ -23,7 +23,7 @@ class InventoryView(context: Context) : View(context) {
         BlockType.BASALT, BlockType.ANVIL, BlockType.BOOKSHELF,
         BlockType.HAY, BlockType.SNOW_BLOCK, BlockType.DIRT_PATH,
         BlockType.WOOL_WHITE, BlockType.WOOL_RED, BlockType.WOOL_BLUE,
-        BlockType.WOOL_YELLOW, BlockType.WOOL_BLACK
+        BlockType.WOOL_YELLOW, BlockType.WOOL_BLACK, BlockType.TORCH
     )
 
     // How many blocks of each type the player holds. Set by the game.

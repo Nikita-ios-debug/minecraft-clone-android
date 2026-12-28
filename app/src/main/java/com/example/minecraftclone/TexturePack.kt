@@ -57,6 +57,7 @@ object TexturePack {
             BlockType.MOSSY_COBBLE -> "mossy_cobble"
             BlockType.BASALT -> "basalt"
             BlockType.ANVIL -> "anvil"
+            BlockType.TORCH -> "torch"
         }
     }
 

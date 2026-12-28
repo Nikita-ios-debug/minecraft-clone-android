@@ -188,7 +188,7 @@ object SoundManager {
         BlockType.BEDROCK, BlockType.COBBLESTONE, BlockType.OBSIDIAN,
         BlockType.MOSS_STONE, BlockType.STONE_BRICK, BlockType.CARVED_STONE,
         BlockType.MOSSY_COBBLE, BlockType.BASALT, BlockType.ANVIL -> "dig_stone"
-        BlockType.WOOD, BlockType.PLANKS, BlockType.BOOKSHELF -> "dig_wood"
+        BlockType.WOOD, BlockType.PLANKS, BlockType.BOOKSHELF, BlockType.TORCH -> "dig_wood"
         BlockType.SAND, BlockType.GRAVEL, BlockType.CLAY, BlockType.SNOW_BLOCK -> "dig_sand"
         BlockType.GLASS, BlockType.ICE -> "dig_glass"
         else -> "dig_grass"
@@ -201,7 +201,7 @@ object SoundManager {
         BlockType.OBSIDIAN, BlockType.MOSS_STONE, BlockType.STONE_BRICK,
         BlockType.CARVED_STONE, BlockType.MOSSY_COBBLE, BlockType.BASALT,
         BlockType.ANVIL -> "step_stone"
-        BlockType.WOOD, BlockType.PLANKS, BlockType.BOOKSHELF -> "step_wood"
+        BlockType.WOOD, BlockType.PLANKS, BlockType.BOOKSHELF, BlockType.TORCH -> "step_wood"
         BlockType.SAND, BlockType.GRAVEL, BlockType.CLAY -> "step_sand"
         BlockType.SNOW, BlockType.ICE, BlockType.SNOW_BLOCK -> "step_snow"
         else -> "step_grass"

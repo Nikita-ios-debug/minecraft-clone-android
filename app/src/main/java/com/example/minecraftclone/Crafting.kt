@@ -49,7 +49,9 @@ object Crafting {
         Recipe(BlockType.TALL_GRASS, 4, BlockType.HAY, 1),
         Recipe(BlockType.SNOW, 3, BlockType.SNOW_BLOCK, 1),
         Recipe(BlockType.GRASS, 2, BlockType.DIRT_PATH, 2),
-        Recipe(BlockType.DIRT, 2, BlockType.DIRT_PATH, 1)
+        Recipe(BlockType.DIRT, 2, BlockType.DIRT_PATH, 1),
+        Recipe(BlockType.WOOD, 1, BlockType.TORCH, 4),
+        Recipe(BlockType.PLANKS, 1, BlockType.TORCH, 4)
     )
 
     // Three groups, so a long list is easy to read.
@@ -57,7 +59,7 @@ object Crafting {
         BlockType.PLANKS, BlockType.GLASS, BlockType.SANDSTONE, BlockType.BRICK,
         BlockType.COBBLESTONE, BlockType.STONE, BlockType.STONE_BRICK,
         BlockType.CARVED_STONE, BlockType.MOSSY_COBBLE, BlockType.BASALT,
-        BlockType.ANVIL, BlockType.SNOW_BLOCK
+        BlockType.ANVIL, BlockType.SNOW_BLOCK, BlockType.TORCH
     )
     private val decor = setOf(
         BlockType.WOOL_WHITE, BlockType.WOOL_RED, BlockType.WOOL_BLUE,

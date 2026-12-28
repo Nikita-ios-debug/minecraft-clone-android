@@ -43,15 +43,17 @@ enum class BlockType(val id: Int, val displayName: String) {
     DIRT_PATH(37, "Дёрн"),
     MOSSY_COBBLE(38, "Мшистый булыжник"),
     BASALT(39, "Вулканический камень"),
-    ANVIL(40, "Наковальня");
+    ANVIL(40, "Наковальня"),
+    TORCH(41, "Факел");
 
     val isSolid: Boolean
-        get() = this != AIR && this != WATER && this != TALL_GRASS && this != FLOWER
+        get() = this != AIR && this != WATER && this != TALL_GRASS && this != FLOWER &&
+                this != TORCH
 
     // Seconds to break the block by hand. The player holds the break button.
     val breakTime: Float
         get() = when (this) {
-            TALL_GRASS, FLOWER -> 0.08f
+            TALL_GRASS, FLOWER, TORCH -> 0.08f
             LEAVES, SNOW, GLASS, PLANKS -> 0.2f
             GRASS, DIRT, SAND, CACTUS, CLAY -> 0.35f
             GRAVEL -> 0.4f
@@ -71,7 +73,7 @@ enum class BlockType(val id: Int, val displayName: String) {
 
     val isTransparent: Boolean
         get() = this == AIR || this == WATER || this == GLASS ||
-                this == LEAVES || this == TALL_GRASS || this == FLOWER
+                this == LEAVES || this == TALL_GRASS || this == FLOWER || this == TORCH
 
     fun baseColor(): Int = when (this) {
         AIR -> Color.TRANSPARENT
@@ -115,6 +117,7 @@ enum class BlockType(val id: Int, val displayName: String) {
         MOSSY_COBBLE -> Color.rgb(112, 128, 96)
         BASALT -> Color.rgb(62, 58, 62)
         ANVIL -> Color.rgb(88, 88, 94)
+        TORCH -> Color.rgb(238, 150, 40)
     }
 
     // Fallback picture, used only when the PNG file in assets is missing.
@@ -461,6 +464,21 @@ enum class BlockType(val id: Int, val displayName: String) {
                         else -> { val n = rnd.nextInt(13) - 6; Color.rgb(58 + n, 58 + n, 64 + n) }
                     }
                 }
+            }
+            TORCH -> {
+                for (i in 0 until size * size) pixels[i] = Color.argb(0, 0, 0, 0)
+                for (y in 8 until size) {
+                    pixels[y * size + 7] = Color.rgb(122, 86, 48)
+                    pixels[y * size + 8] = Color.rgb(96, 66, 36)
+                }
+                for (y in 3 until 8) for (x in 6..9) {
+                    pixels[y * size + x] = Color.rgb(238, 150, 40)
+                }
+                for (y in 4..7) {
+                    pixels[y * size + 7] = Color.rgb(255, 220, 90)
+                    pixels[y * size + 8] = Color.rgb(246, 190, 60)
+                }
+                pixels[6 * size + 7] = Color.rgb(255, 250, 210)
             }
             else -> {}
         }

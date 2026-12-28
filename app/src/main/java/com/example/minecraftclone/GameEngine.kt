@@ -83,6 +83,18 @@ class GameEngine(
     @Volatile
     var enemiesEnabled = true
 
+    // Every placed torch. The nearest eight light the blocks around them.
+    private val torches = ArrayList<BlockPosition>()
+    private val torchPos = FloatArray(8 * 3)
+    private val torchDist = FloatArray(8)
+    private var torchCount = 0
+    private var uTorchCount = 0
+    private var uTorchPos = 0
+    private var uTorchPower = 0
+
+    // How far a torch lights the world and keeps the zombies away.
+    private val torchRange = 6f
+
     // The game stops updating while the pause screen is open.
     @Volatile
     private var paused = false
@@ -327,6 +339,7 @@ class GameEngine(
             // They stay pending and are applied after their chunk is generated.
             for ((pos, type, _) in save.modified) {
                 world.addPendingMod(pos, type)
+                if (type == BlockType.TORCH) torches.add(pos)
             }
         }
 
@@ -455,6 +468,9 @@ class GameEngine(
         uWater = GLES30.glGetUniformLocation(program, "uWater")
         uCrack = GLES30.glGetUniformLocation(program, "uCrack")
         uColor = GLES30.glGetUniformLocation(program, "uColor")
+        uTorchCount = GLES30.glGetUniformLocation(program, "uTorchCount")
+        uTorchPos = GLES30.glGetUniformLocation(program, "uTorchPos[0]")
+        uTorchPower = GLES30.glGetUniformLocation(program, "uTorchPower")
         return true
     }
 
@@ -506,6 +522,9 @@ class GameEngine(
             GLES30.glUniform3f(uLightDir, sunDirBuf[0], sunDirBuf[1], sunDirBuf[2])
             GLES30.glUniform3f(uLightColor, sunColorBuf[0], sunColorBuf[1], sunColorBuf[2])
             GLES30.glUniform1f(uAmbient, 0.22f + day * 0.33f)
+            uploadTorches(eyeBuf[0], eyeBuf[1], eyeBuf[2])
+            // The torch light is soft by day and bright at night.
+            GLES30.glUniform1f(uTorchPower, 1.15f - day * 0.55f)
 
             // Fog ends where the visible chunks end, so they do not pop in suddenly.
             val fogEnd = when (qualityLevel) { 0 -> 45f; 1 -> 70f; else -> 105f }
@@ -792,6 +811,59 @@ class GameEngine(
         }
     }
 
+    // Sends the eight nearest torches to the shader. No new objects every frame.
+    private fun uploadTorches(cx: Float, cy: Float, cz: Float) {
+        for (i in 0 until 8) torchDist[i] = Float.MAX_VALUE
+        var count = 0
+        val limit = torchRange * torchRange
+        for (t in torches) {
+            val x = t.x + 0.5f
+            val y = t.y + 0.5f
+            val z = t.z + 0.5f
+            val dx = x - cx
+            val dy = y - cy
+            val dz = z - cz
+            val d2 = dx * dx + dy * dy + dz * dz
+            if (d2 > limit) continue
+            var slot = -1
+            for (i in 0 until 8) {
+                if (d2 < torchDist[i]) {
+                    slot = i
+                    break
+                }
+            }
+            if (slot < 0) continue
+            var i = 7
+            while (i > slot) {
+                torchDist[i] = torchDist[i - 1]
+                torchPos[i * 3] = torchPos[(i - 1) * 3]
+                torchPos[i * 3 + 1] = torchPos[(i - 1) * 3 + 1]
+                torchPos[i * 3 + 2] = torchPos[(i - 1) * 3 + 2]
+                i--
+            }
+            torchDist[slot] = d2
+            torchPos[slot * 3] = x
+            torchPos[slot * 3 + 1] = y
+            torchPos[slot * 3 + 2] = z
+            if (count < 8) count++
+        }
+        torchCount = count
+        GLES30.glUniform1i(uTorchCount, count)
+        if (count > 0) GLES30.glUniform3fv(uTorchPos, count * 3, torchPos, 0)
+    }
+
+    // True when a torch stands close enough to keep the zombies away.
+    private fun isLit(x: Float, y: Float, z: Float): Boolean {
+        val limit = torchRange * torchRange
+        for (t in torches) {
+            val dx = t.x + 0.5f - x
+            val dy = t.y + 0.5f - y
+            val dz = t.z + 0.5f - z
+            if (dx * dx + dy * dy + dz * dz <= limit) return true
+        }
+        return false
+    }
+
     // Music follows the day and the night. One quiet sound plays now and then.
     private fun updateAmbient() {
         val night = dayNight.isNight()
@@ -931,7 +1003,7 @@ class GameEngine(
         else -> 5
     }
 
-    // Zombies come out at night and burn away in the morning.
+        // Zombies come out at night and burn away in the morning.
     private fun updateEnemies() {
         if (!enemiesEnabled) return
         val now = System.currentTimeMillis()
@@ -955,6 +1027,8 @@ class GameEngine(
         if (!world.getBlock(floorInt(x), ground, floorInt(z)).isSolid) return
         if (world.getBlock(floorInt(x), ground + 1, floorInt(z)).isSolid) return
         if (world.getBlock(floorInt(x), ground + 2, floorInt(z)).isSolid) return
+        // A lit place is safe: no zombie spawns in the light of a torch.
+        if (isLit(x, ground + 1f, z)) return
         val mob = Mob(x, z, MobKind.ZOMBIE)
         mob.spawnAt(x, z, ground + 0.5f)
         mobs.add(mob)
@@ -1027,7 +1101,11 @@ class GameEngine(
         val dz = player.z - mob.z
         val distance2 = dx * dx + dz * dz
 
-        if (distance2 > 22f * 22f) {
+        if (isLit(mob.x, mob.y + 0.5f, mob.z)) {
+            // In the light of a torch: step back and keep away.
+            mob.yaw = Math.atan2((mob.x - player.x).toDouble(), (mob.z - player.z).toDouble()).toFloat()
+            mob.step(dt * 0.7f)
+        } else if (distance2 > 22f * 22f) {
             // Too far: walk at random like a lost animal.
             mob.update(dt)
         } else if (distance2 > 1.6f) {
@@ -1246,11 +1324,12 @@ class GameEngine(
         // Never put a block inside the player: the player would be stuck.
         if (blockHitsPlayer(place)) return
         if (world.getBlock(place) != BlockType.AIR && world.getBlock(place) != BlockType.WATER) return
-        // Flowers and tall grass need solid ground under them.
-        if (sel == BlockType.FLOWER || sel == BlockType.TALL_GRASS) {
+        // Flowers, tall grass and torches need solid ground under them.
+        if (sel == BlockType.FLOWER || sel == BlockType.TALL_GRASS || sel == BlockType.TORCH) {
             if (!world.getBlock(place.x, place.y - 1, place.z).isSolid) return
         }
         world.setBlock(sel, place)
+        if (sel == BlockType.TORCH) torches.add(place)
         if (!creative) blockCounts.decrementAndGet(sel.id)
         placedCount++
         SoundManager.playPlace()
@@ -1260,6 +1339,7 @@ class GameEngine(
     // Break a block fully. The block goes to the inventory supply.
     private fun removeBlock(pos: BlockPosition, type: BlockType) {
         world.setBlock(BlockType.AIR, pos)
+        if (type == BlockType.TORCH) torches.remove(pos)
         if (!creative) blockCounts.incrementAndGet(type.id)
         brokenCount++
         SoundManager.playBreak(type)
@@ -1337,7 +1417,8 @@ class GameEngine(
 
         for (i in 0 until 50) {
             val block = world.getBlock(px, py, pz)
-            if (block.isSolid) {
+            // A torch is soft, but the hand must still find it to break it.
+            if (block.isSolid || block == BlockType.TORCH) {
                 // The hand reaches only a few blocks: no building from far away.
                 val dx = px + 0.5f - cp[0]
                 val dy = py + 0.5f - cp[1]
@@ -1427,12 +1508,14 @@ class GameEngine(
             out vec3 vNorm;
             out vec2 vUV;
             out float vDist;
+            out vec3 vWorld;
             void main() {
                 vec4 world = uModel * vec4(aPos, 1.0);
                 gl_Position = uMVP * world;
                 vNorm = aNorm;
                 vUV = aUV;
                 vDist = -(uMVP * world).z;
+                vWorld = world.xyz;
             }
         """
 
@@ -1442,6 +1525,10 @@ class GameEngine(
             in vec3 vNorm;
             in vec2 vUV;
             in float vDist;
+            in vec3 vWorld;
+            uniform int uTorchCount;
+            uniform vec3 uTorchPos[8];
+            uniform float uTorchPower;
             uniform vec3 uLightDir;
             uniform vec3 uLightColor;
             uniform float uAmbient;
@@ -1495,6 +1582,16 @@ class GameEngine(
                     lit += vec3(1.0, 1.0, 1.0) * spec * 0.15;
                 }
                 lit = (lit - 0.5) * 1.1 + 0.5;
+
+                // Warm light of the nearest torches. Eight at most.
+                if (uTorchCount > 0) {
+                    for (int i = 0; i < 8; i++) {
+                        if (i >= uTorchCount) break;
+                        float d = distance(vWorld, uTorchPos[i]);
+                        float f = clamp(1.0 - d / 7.0, 0.0, 1.0);
+                        lit += vec3(1.0, 0.72, 0.38) * f * f * uTorchPower;
+                    }
+                }
 
                 if (uUnderwater > 0.5) {
                     lit = mix(lit, vec3(0.1, 0.3, 0.6), 0.4);
