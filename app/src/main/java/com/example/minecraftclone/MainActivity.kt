@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     private lateinit var pauseBtn: Button
     private var runActive = false
     private var worldName = ""
+    // Shown until the world is ready: the player always sees that the game works.
+    private lateinit var loadingView: TextView
     // Space taken by the cutout and the system bars.
     private var insetLeft = 0
     private var insetTop = 0
@@ -190,9 +192,30 @@ class MainActivity : Activity() {
             ) { togglePause() }
         }
 
+        loadingView = TextView(this).apply {
+            text = "Загрузка мира…\n$worldName"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Palette.TEXT)
+            setBackgroundColor(Palette.DEEP)
+        }
+        root.addView(loadingView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
         Thread {
-            engine.initialize()
-            runOnUiThread { surfaceView.onResume() }
+            var error: String? = null
+            try {
+                engine.initialize()
+            } catch (e: Exception) {
+                error = "${e.javaClass.simpleName}: ${e.message}"
+                CrashLog.note(this, "World load failed: $error")
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                surfaceView.onResume()
+                if (engine.isReady) loadingView.visibility = ViewGroup.GONE
+                else loadingView.text = "Мир не загрузился\n${error ?: "неизвестная ошибка"}"
+            }
         }.start()
     }
 

@@ -119,6 +119,9 @@ class GameEngine(
     @Volatile
     private var ready = false
     val isReady: Boolean get() = ready
+    // The chunk under the player gets its mesh on the first frame after the load.
+    private var spawnMeshReady = false
+    private var updateErrorLogged = false
 
     private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
     private val buildQueue = ArrayDeque<ChunkKey>()
@@ -513,13 +516,34 @@ class GameEngine(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        // Paint the sky first. The screen must never stay black, not even while
+        // the world loads or when one game system fails.
+        val skyDay = if (::dayNight.isInitialized) dayNight.dayFactor() else 0.5f
+        GLES30.glClearColor(0.05f + 0.50f * skyDay, 0.07f + 0.68f * skyDay,
+            0.15f + 0.85f * skyDay, 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         try {
             if (!ready) return
             val now = System.currentTimeMillis()
             val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
             lastTime = now
 
-            if (!paused) update(dt)
+            if (!spawnMeshReady) {
+                // The ground under the player is ready before the first frame.
+                ensureChunk(playerChunk())
+                spawnMeshReady = true
+            }
+
+            // One failed system must not freeze the whole picture.
+            try {
+                if (!paused) update(dt)
+            } catch (e: Exception) {
+                if (!updateErrorLogged) {
+                    updateErrorLogged = true
+                    Log.e("GameEngine", "update error: ${e.message}")
+                    CrashLog.note(context, "Game update failed: ${e.javaClass.simpleName}: ${e.message}")
+                }
+            }
 
             // A failed shader is retried now and then instead of a black screen forever.
             if (program == 0 && now - lastProgramTry > 2000) {
@@ -531,8 +555,6 @@ class GameEngine(
             skyColor[0] = 0.05f + 0.50f * day
             skyColor[1] = 0.07f + 0.68f * day
             skyColor[2] = 0.15f + 0.85f * day
-            GLES30.glClearColor(skyColor[0], skyColor[1], skyColor[2], 1f)
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
             if (program == 0) return
 
             player.eyeInto(eyeBuf)
