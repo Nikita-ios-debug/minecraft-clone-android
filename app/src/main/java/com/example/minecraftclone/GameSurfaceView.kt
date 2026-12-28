@@ -9,8 +9,11 @@ import javax.microedition.khronos.egl.EGLDisplay
 class GameSurfaceView(context: Context) : GLSurfaceView(context) {
 
     // The EGL bit that marks a config for OpenGL ES 2 and newer.
-    private companion object {
+    companion object {
         const val EGL_OPENGL_ES2_BIT = 4
+        // The config that was chosen, for errors.log.
+        @Volatile
+        var chosenConfigInfo = "не выбран"
     }
 
     init {
@@ -50,10 +53,29 @@ class GameSurfaceView(context: Context) : GLSurfaceView(context) {
                 val configs = arrayOfNulls<EGLConfig>(count[0])
                 if (!egl.eglChooseConfig(display, spec, configs, count[0], count)) continue
                 for (config in configs) {
-                    if (config != null) return config
+                    if (config != null) {
+                        chosenConfigInfo = describe(egl, display, config, spec)
+                        return config
+                    }
                 }
             }
+            chosenConfigInfo = "нет подходящего EGL-конфига"
             throw IllegalArgumentException("No EGL config for this phone")
+        }
+
+        private fun describe(egl: EGL10, display: EGLDisplay, config: EGLConfig, spec: IntArray): String {
+            fun size(attr: Int): Int {
+                val value = IntArray(1)
+                return if (egl.eglGetConfigAttrib(display, config, attr, value)) value[0] else -1
+            }
+            val r = size(EGL10.EGL_RED_SIZE)
+            val g = size(EGL10.EGL_GREEN_SIZE)
+            val b = size(EGL10.EGL_BLUE_SIZE)
+            val a = size(EGL10.EGL_ALPHA_SIZE)
+            val d = size(EGL10.EGL_DEPTH_SIZE)
+            val s = size(EGL10.EGL_STENCIL_SIZE)
+            val depth = spec.getOrNull(9) ?: 0
+            return "RGBA $r/$g/$b/$a, глубина $d, трафарет $s (запрос: глубина $depth)"
         }
     }
 }

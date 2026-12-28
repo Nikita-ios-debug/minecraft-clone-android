@@ -470,7 +470,10 @@ class GameEngine(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         try {
             val version = GLES30.glGetString(GLES30.GL_VERSION) ?: "unknown"
+            val renderer = GLES30.glGetString(GLES30.GL_RENDERER) ?: "unknown"
             Log.i("GameEngine", "OpenGL ES version: $version")
+            // Evidence in errors.log: the GL thread started and chose a config.
+            CrashLog.note(context, "GL-поток запустился: OpenGL ES $version, $renderer, EGL-конфиг ${GameSurfaceView.chosenConfigInfo}")
 
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
             GLES30.glEnable(GLES30.GL_CULL_FACE)
@@ -535,6 +538,7 @@ class GameEngine(
         GLES30.glClearColor(0.05f + 0.50f * skyDay, 0.07f + 0.68f * skyDay,
             0.15f + 0.85f * skyDay, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        if (framesDrawn == 0) CrashLog.note(context, "Первый кадр нарисован")
         framesDrawn++
         try {
             if (!ready) return

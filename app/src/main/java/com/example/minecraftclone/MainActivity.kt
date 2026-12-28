@@ -54,6 +54,7 @@ class MainActivity : Activity() {
         // The game needs OpenGL ES 3.0. On an older phone say so instead of
         // showing a black screen: the GL context cannot be created there.
         if (!supportsOpenGl3()) {
+            CrashLog.note(this, "Игра не запущена: телефон без OpenGL ES 3.0")
             val message = TextView(this).apply {
                 text = "Телефон не поддерживает OpenGL ES 3.0.\nИгре нужна эта версия графики."
                 textSize = 18f
@@ -237,14 +238,15 @@ class MainActivity : Activity() {
             }
         }.start()
 
-        // No frame in six seconds: the GL context did not start. Tell the player
-        // instead of leaving a black screen.
+        // No frame in 15 seconds: the GL context did not start. 15 seconds is
+        // short for a slow phone, so a slow start makes no false message.
         root.postDelayed({
             if (engine.framesDrawn == 0 && !isFinishing) {
+                CrashLog.note(this, "Нет кадров за 15 с, EGL-конфиг: ${GameSurfaceView.chosenConfigInfo}")
                 loadingView.visibility = ViewGroup.VISIBLE
                 loadingView.text = "OpenGL не запустился\nТелефону нужна поддержка OpenGL ES 3.0"
             }
-        }, 6000)
+        }, 15000)
     }
 
     // OpenGL ES 3.0: 0x30000. Old phones report 0x20000 or less.
