@@ -124,6 +124,10 @@ class GameEngine(
     // The chunk under the player gets its mesh on the first frame after the load.
     private var spawnMeshReady = false
     private var updateErrorLogged = false
+    private var drawErrorLogged = false
+    // Time the player has spent inside solid blocks. An old save can hold
+    // such a spot: the player would see only the blue sky inside the ground.
+    private var stuckTime = 0f
     // Frames painted so far. Zero after six seconds means the GL context failed.
     @Volatile
     var framesDrawn = 0
@@ -436,6 +440,13 @@ class GameEngine(
         )
         if (world.blocksInChunk(spawnChunk).isEmpty()) generateChunk(spawnChunk)
 
+        // Ground level at the start point, for errors.log. A saved spot inside
+        // the ground is lifted at once instead of a blue screen.
+        val startSurface = generator.surfaceHeight(floorInt(player.x), floorInt(player.z))
+        CrashLog.note(context, "Старт игрока: x=${player.x} y=${player.y} z=${player.z}, " +
+            "поверхность $startSurface")
+        unstuckPlayer()
+
         ready = true
     }
 
@@ -469,6 +480,29 @@ class GameEngine(
     private fun spawnY(x: Int, z: Int): Float =
         maxOf(generator.surfaceHeight(x, z) + 2, WorldGenerator.SEA_LEVEL + 2).toFloat()
 
+    // First free spot above the ground at this place.
+    private fun freeYAbove(x: Float, z: Float): Float {
+        val ground = maxOf(generator.surfaceHeight(floorInt(x), floorInt(z)) + 1,
+            WorldGenerator.SEA_LEVEL + 1)
+        var y = ground
+        while (y < 200) {
+            if (!isColliding(x, y.toFloat(), z)) return y.toFloat()
+            y++
+        }
+        return ground.toFloat()
+    }
+
+    // A save from an older version can hold a spot inside the ground. Put the
+    // player on the surface: inside the rock only a blue sky is visible.
+    private fun unstuckPlayer(): Boolean {
+        if (!isColliding(player.x, player.y, player.z)) return false
+        val oldY = player.y
+        val y = freeYAbove(player.x, player.z)
+        player.spawn(player.x, y, player.z)
+        CrashLog.note(context, "Игрок был внутри блоков: поднят с y=$oldY на y=$y")
+        return true
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         try {
             val version = GLES30.glGetString(GLES30.GL_VERSION) ?: "unknown"
@@ -491,6 +525,8 @@ class GameEngine(
             dirtyChunks.clear()
             mobs.clear()
             drawOrder = emptyList()
+            // The new context has no meshes: build the ground under the player again.
+            spawnMeshReady = false
             lastChunkUpdate = 0L
         } catch (e: Exception) {
             Log.e("GameEngine", "onSurfaceCreated error: ${e.message}")
@@ -549,9 +585,23 @@ class GameEngine(
             lastTime = now
 
             if (!spawnMeshReady) {
-                // The ground under the player is ready before the first frame.
-                ensureChunk(playerChunk())
+                // The ground around the player is ready on the first frame, so
+                // the player never stands in empty space while the rest loads.
+                val pc = playerChunk()
+                for (dx in -1..1) {
+                    for (dz in -1..1) ensureChunk(ChunkKey(pc.x + dx, pc.z + dz))
+                }
                 spawnMeshReady = true
+                CrashLog.note(context, "Первый вид готов: чанков ${loadedChunks.size}")
+            }
+            if (framesDrawn == 120) {
+                CrashLog.note(context, "Две секунды игры: чанков ${loadedChunks.size}, " +
+                    "шейдер $program, FPS $currentFps")
+            }
+            // Safety net: an empty world is built again instead of staying empty.
+            if (loadedChunks.isEmpty() && framesDrawn > 60) {
+                ensureChunk(playerChunk())
+                CrashLog.note(context, "Мир был пуст: чанк под игроком построен заново")
             }
 
             // One failed system must not freeze the whole picture.
@@ -682,6 +732,13 @@ class GameEngine(
             }
         } catch (e: Exception) {
             Log.e("GameEngine", "onDrawFrame error: ${e.message}")
+            // A draw error stops the terrain from showing. Write the first one
+            // to errors.log, so the cause is known from the phone.
+            if (!drawErrorLogged) {
+                drawErrorLogged = true
+                CrashLog.note(context, "Draw failed: ${e.javaClass.simpleName}: ${e.message} " +
+                    "at ${e.stackTrace.firstOrNull()}")
+            }
         }
     }
 
@@ -832,6 +889,16 @@ class GameEngine(
         }
 
         applyPhysics(dt)
+        // Inside the ground the player sees only the sky: lift the player out.
+        if (isColliding(player.x, player.y, player.z)) {
+            stuckTime += dt
+            if (stuckTime > 0.5f) {
+                stuckTime = 0f
+                unstuckPlayer()
+            }
+        } else {
+            stuckTime = 0f
+        }
         if (autoJump) tryAutoJump()
         updateHealth()
         // Distance walked, for the information panel and the save file.
@@ -1367,8 +1434,12 @@ class GameEngine(
         }
         // Nearest chunks first: the ground under the player appears first.
         needed.sortBy { maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z)) }
-        buildQueue.clear()
-        buildQueue.addAll(needed)
+        // Keep the queue while it makes progress: clearing it every half second
+        // stopped a far chunk from ever reaching the front.
+        if (needed != buildQueue.toList()) {
+            buildQueue.clear()
+            buildQueue.addAll(needed)
+        }
 
         // Unload far chunks: free the mesh and the blocks. Edits stay pending.
         val toRemove = loadedChunks.keys.filter {
@@ -1621,7 +1692,9 @@ class GameEngine(
         val status = IntArray(1)
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0)
         if (status[0] == 0) {
-            Log.e("GameEngine", "Program link error: ${GLES30.glGetProgramInfoLog(p)}")
+            val message = GLES30.glGetProgramInfoLog(p)
+            Log.e("GameEngine", "Program link error: $message")
+            CrashLog.note(context, "Шейдер не собрался: $message")
             GLES30.glDeleteProgram(p)
             return 0
         }
@@ -1635,7 +1708,9 @@ class GameEngine(
         val status = IntArray(1)
         GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
         if (status[0] == 0) {
-            Log.e("GameEngine", "Shader compile error: ${GLES30.glGetShaderInfoLog(sh)}")
+            val message = GLES30.glGetShaderInfoLog(sh)
+            Log.e("GameEngine", "Shader compile error: $message")
+            CrashLog.note(context, "Ошибка шейдера: $message")
             GLES30.glDeleteShader(sh)
             return 0
         }
