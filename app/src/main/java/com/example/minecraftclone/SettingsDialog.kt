@@ -92,6 +92,54 @@ object SettingsDialog {
         panel.addView(volumeBar)
         panel.addView(volumeText)
 
+        panel.addView(label(context, "Громкость музыки"))
+        val musicBar = SeekBar(context).apply {
+            max = 100
+            progress = (Settings.musicVolume(context) * 100f).toInt().coerceIn(0, 100)
+        }
+        val musicText = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            text = "${musicBar.progress}%"
+        }
+        musicBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                Settings.setMusicVolume(context, progress / 100f)
+                SoundManager.musicVolume = Settings.musicVolume(context)
+                SoundManager.applyMusicVolume()
+                musicText.text = "$progress%"
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        panel.addView(musicBar)
+        panel.addView(musicText)
+
+        panel.addView(label(context, "Дальность прорисовки"))
+        val distanceBar = SeekBar(context).apply {
+            max = 6
+            val value = Settings.renderDistance(context)
+            progress = if (value in 2..8) value - 2 else 0
+        }
+        val distanceText = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            text = distanceText(distanceBar.progress)
+        }
+        distanceBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                // 0 means "the same as the quality level".
+                Settings.setRenderDistance(context, if (progress == 0) 0 else progress + 2)
+                distanceText.text = distanceText(progress)
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        panel.addView(distanceBar)
+        panel.addView(distanceText)
+
         panel.addView(label(context, "Длина суток"))
         val dayBar = SeekBar(context).apply {
             max = 18
@@ -134,6 +182,13 @@ object SettingsDialog {
         panel.addView(checkBox(context, "Автосохранение каждые 30 секунд", Settings.autoSave(context)) {
             Settings.setAutoSave(context, it)
         }, blockParams(context))
+        panel.addView(checkBox(context, "Авто-прыжок на ступеньку", Settings.autoJump(context)) {
+            Settings.setAutoJump(context, it)
+        }, blockParams(context))
+        panel.addView(checkBox(context, "Вибрация при разрушении блока", Settings.vibration(context)) {
+            Settings.setVibration(context, it)
+            Vibrate.enabled = it
+        }, blockParams(context))
 
         val resetButton = context.panelButton("Сбросить настройки", Color.rgb(96, 52, 52), 16f)
         resetButton.setOnClickListener {
@@ -143,6 +198,9 @@ object SettingsDialog {
             bar.progress = ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
             fovBar.progress = (Settings.fov(context) - 60f).toInt()
             volumeBar.progress = (Settings.volume(context) * 100f).toInt()
+            musicBar.progress = (Settings.musicVolume(context) * 100f).toInt()
+            distanceBar.progress = 0
+            distanceText.text = distanceText(0)
             dayBar.progress = (Settings.dayMinutes(context) - 2f).toInt()
             context.toast("Настройки сброшены")
         }
@@ -184,6 +242,9 @@ object SettingsDialog {
         1 -> "Среднее (дальность 4)"
         else -> "Высокое (дальность 6)"
     }
+
+    private fun distanceText(progress: Int): String =
+        if (progress == 0) "Как в качестве графика" else "${progress + 2} чанка"
 
     private fun sensitivityText(progress: Int): String {
         val value = 0.3f + progress / 270f * 2.7f

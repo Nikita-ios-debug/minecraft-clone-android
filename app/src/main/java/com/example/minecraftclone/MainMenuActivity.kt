@@ -20,6 +20,7 @@ class MainMenuActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyImmersive()
+        CrashLog.install(this)
         setContentView(R.layout.activity_menu)
 
         val root = findViewById<FrameLayout>(R.id.menuRoot)
@@ -77,7 +78,8 @@ class MainMenuActivity : Activity() {
 
         fun refresh() {
             panel.removeAllViews()
-            val list = WorldStore.list(this)
+            // The world in use stays on top of the list.
+            val list = WorldStore.listSorted(this)
             if (list.isEmpty()) {
                 panel.addView(TextView(this).apply {
                     text = "Миров пока нет. Нажми «＋ Новый мир»."
@@ -88,7 +90,11 @@ class MainMenuActivity : Activity() {
             for (world in list) {
                 val mark = if (world.id == currentId) "▶ " else ""
                 val edits = SaveManager.editCount(this, world.id)
-                val button = panelButton("$mark${world.name}  (сид ${world.seed}, правок: $edits)", textSizeSp = 15f)
+                val size = WorldStore.sizeKb(this, world.id)
+                val button = panelButton(
+                    "$mark${world.name}  (сид ${world.seed}, правок: $edits, $size КБ)",
+                    textSizeSp = 15f
+                )
                 button.setOnClickListener {
                     SoundManager.playClick()
                     Settings.setWorldId(this, world.id)
@@ -120,8 +126,15 @@ class MainMenuActivity : Activity() {
     private fun worldActions(world: WorldInfo, onDone: () -> Unit) {
         AlertDialog.Builder(this)
             .setTitle(world.name)
-            .setItems(arrayOf("✏ Переименовать", "🗑 Удалить мир")) { _, which ->
-                if (which == 0) renameWorld(world, onDone) else deleteWorld(world, onDone)
+            .setItems(arrayOf("✏ Переименовать", "💾 Сохранить копию", "🗑 Удалить мир")) { _, which ->
+                when (which) {
+                    0 -> renameWorld(world, onDone)
+                    1 -> {
+                        val ok = SaveManager.backup(this, world.id)
+                        toast(if (ok) "Копия мира сохранена" else "Пока нечего копировать")
+                    }
+                    else -> deleteWorld(world, onDone)
+                }
             }
             .setNegativeButton("Отмена", null)
             .show()
@@ -167,10 +180,12 @@ class MainMenuActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine()
         }
+        // A random seed is already in the field: the player can keep or change it.
         val seedInput = EditText(this).apply {
             hint = "Сид (необязательно, число)"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
             setSingleLine()
+            setText((java.util.Random().nextInt(1_000_000)).toString())
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

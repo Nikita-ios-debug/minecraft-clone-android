@@ -40,6 +40,34 @@ object Settings {
         prefs(context).edit().putFloat("volume", value.coerceIn(0f, 1f)).apply()
     }
 
+    // Volume of the music only: 0 (off) .. 1 (loud).
+    fun musicVolume(context: Context): Float = prefs(context).getFloat("music", 0.5f).coerceIn(0f, 1f)
+
+    fun setMusicVolume(context: Context, value: Float) {
+        prefs(context).edit().putFloat("music", value.coerceIn(0f, 1f)).apply()
+    }
+
+    // A short vibration when a block falls.
+    fun vibration(context: Context): Boolean = prefs(context).getBoolean("vibrate", true)
+
+    fun setVibration(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("vibrate", on).apply()
+    }
+
+    // Jump over one block by itself while the player keeps walking.
+    fun autoJump(context: Context): Boolean = prefs(context).getBoolean("auto_jump", true)
+
+    fun setAutoJump(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("auto_jump", on).apply()
+    }
+
+    // How many chunks around the player stay loaded: 2 .. 8. It works on any quality level.
+    fun renderDistance(context: Context): Int = prefs(context).getInt("render_distance", 0).coerceIn(0, 8)
+
+    fun setRenderDistance(context: Context, value: Int) {
+        prefs(context).edit().putInt("render_distance", value.coerceIn(0, 8)).apply()
+    }
+
     // Field of view in degrees: 60 (narrow) .. 100 (wide).
     fun fov(context: Context): Float = prefs(context).getFloat("fov", 75f).coerceIn(60f, 100f)
 

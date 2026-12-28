@@ -29,7 +29,21 @@ enum class BlockType(val id: Int, val displayName: String) {
     CLAY(23, "Глина"),
     ICE(24, "Лёд"),
     OBSIDIAN(25, "Обсидиан"),
-    MOSS_STONE(26, "Мшистый камень");
+    MOSS_STONE(26, "Мшистый камень"),
+    STONE_BRICK(27, "Каменный кирпич"),
+    CARVED_STONE(28, "Резной камень"),
+    WOOL_WHITE(29, "Белая шерсть"),
+    WOOL_RED(30, "Красная шерсть"),
+    WOOL_BLUE(31, "Синяя шерсть"),
+    WOOL_YELLOW(32, "Жёлтая шерсть"),
+    WOOL_BLACK(33, "Чёрная шерсть"),
+    HAY(34, "Сноп сена"),
+    BOOKSHELF(35, "Книжная полка"),
+    SNOW_BLOCK(36, "Снежный блок"),
+    DIRT_PATH(37, "Дёрн"),
+    MOSSY_COBBLE(38, "Мшистый булыжник"),
+    BASALT(39, "Вулканический камень"),
+    ANVIL(40, "Наковальня");
 
     val isSolid: Boolean
         get() = this != AIR && this != WATER && this != TALL_GRASS && this != FLOWER
@@ -44,6 +58,12 @@ enum class BlockType(val id: Int, val displayName: String) {
             ICE -> 0.5f
             WOOD -> 0.7f
             STONE, BRICK, SANDSTONE, COBBLESTONE, MOSS_STONE -> 1.0f
+            STONE_BRICK, CARVED_STONE, MOSSY_COBBLE -> 1.0f
+            WOOL_WHITE, WOOL_RED, WOOL_BLUE, WOOL_YELLOW, WOOL_BLACK -> 0.3f
+            HAY, BOOKSHELF, DIRT_PATH -> 0.3f
+            SNOW_BLOCK -> 0.25f
+            BASALT -> 1.2f
+            ANVIL -> 1.5f
             COAL, IRON, GOLD, DIAMOND -> 1.4f
             OBSIDIAN -> 3.0f
             AIR, WATER, BEDROCK -> 1e9f
@@ -81,6 +101,20 @@ enum class BlockType(val id: Int, val displayName: String) {
         ICE -> Color.rgb(170, 215, 245)
         OBSIDIAN -> Color.rgb(28, 22, 40)
         MOSS_STONE -> Color.rgb(104, 124, 90)
+        STONE_BRICK -> Color.rgb(132, 132, 138)
+        CARVED_STONE -> Color.rgb(126, 126, 132)
+        WOOL_WHITE -> Color.rgb(238, 238, 232)
+        WOOL_RED -> Color.rgb(176, 50, 46)
+        WOOL_BLUE -> Color.rgb(52, 78, 168)
+        WOOL_YELLOW -> Color.rgb(226, 196, 62)
+        WOOL_BLACK -> Color.rgb(40, 40, 44)
+        HAY -> Color.rgb(206, 172, 66)
+        BOOKSHELF -> Color.rgb(166, 126, 74)
+        SNOW_BLOCK -> Color.rgb(248, 250, 255)
+        DIRT_PATH -> Color.rgb(156, 128, 88)
+        MOSSY_COBBLE -> Color.rgb(112, 128, 96)
+        BASALT -> Color.rgb(62, 58, 62)
+        ANVIL -> Color.rgb(88, 88, 94)
     }
 
     // Fallback picture, used only when the PNG file in assets is missing.
@@ -321,6 +355,111 @@ enum class BlockType(val id: Int, val displayName: String) {
                 for (y in 0 until size) for (x in 0 until size) {
                     val n = (Math.sin(x * 0.7) + Math.cos(y * 0.6)).toFloat()
                     pixels[y * size + x] = if (n > 0.6f) Color.rgb(92, 134, 66) else Color.rgb(122, 122, 126)
+                }
+            }
+            STONE_BRICK -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val row = y / 4
+                    val shift = if (row % 2 == 0) 0 else 4
+                    val gap = y % 4 == 0 || (x + shift) % 8 == 0
+                    val v = if (gap) 88 else 132 + rnd.nextInt(21) - 10
+                    pixels[y * size + x] = Color.rgb(v, v, v + 4)
+                }
+            }
+            CARVED_STONE -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val inner = x in 4..11 && y in 4..11
+                    val edge = inner && (x == 4 || x == 11 || y == 4 || y == 11)
+                    val cross = inner && (x == 7 || x == 8 || y == 7 || y == 8)
+                    pixels[y * size + x] = when {
+                        edge -> Color.rgb(96, 96, 100)
+                        cross -> Color.rgb(150, 150, 156)
+                        else -> Color.rgb(126 + rnd.nextInt(17) - 8, 126 + rnd.nextInt(17) - 8, 130)
+                    }
+                }
+            }
+            WOOL_WHITE -> {
+                for (i in 0 until 400) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    val v = 232 + rnd.nextInt(14)
+                    pixels[y * size + x] = Color.rgb(v, v, v - 4)
+                }
+            }
+            WOOL_RED, WOOL_BLUE, WOOL_YELLOW, WOOL_BLACK -> {
+                val wool = baseColor()
+                val wr = Color.red(wool); val wg = Color.green(wool); val wb = Color.blue(wool)
+                for (y in 0 until size) for (x in 0 until size) {
+                    val n = rnd.nextInt(21) - 10
+                    pixels[y * size + x] = Color.rgb(
+                        (wr + n).coerceIn(0, 255),
+                        (wg + n).coerceIn(0, 255),
+                        (wb + n).coerceIn(0, 255))
+                }
+            }
+            HAY -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val n = rnd.nextInt(17) - 8
+                    pixels[y * size + x] = when {
+                        y % 8 == 0 -> Color.rgb(150, 110, 40)
+                        (x * 3 + y * 5) % 11 == 0 -> Color.rgb(196, 164, 60)
+                        else -> Color.rgb((206 + n).coerceIn(0, 255), (172 + n).coerceIn(0, 255), (66 + n).coerceIn(0, 255))
+                    }
+                }
+            }
+            BOOKSHELF -> {
+                val books = arrayOf(Color.rgb(178, 52, 48), Color.rgb(46, 96, 160), Color.rgb(60, 132, 66), Color.rgb(168, 132, 44))
+                for (y in 0 until size) for (x in 0 until size) {
+                    pixels[y * size + x] = when {
+                        y in 0..1 || y in 7..8 || y in 14..15 -> Color.rgb(150, 112, 62)
+                        x == 0 || x == size - 1 -> Color.rgb(132, 96, 52)
+                        x % 4 == 0 -> Color.rgb(110, 78, 40)
+                        else -> books[(x + (y / 7) * 3) % 4]
+                    }
+                }
+            }
+            SNOW_BLOCK -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    pixels[y * size + x] = if ((x * 5 + y * 3) % 13 == 0) Color.rgb(222, 236, 250) else Color.rgb(248, 250, 255)
+                }
+            }
+            DIRT_PATH -> {
+                for (i in 0 until 500) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    val n = rnd.nextInt(25) - 12
+                    pixels[y * size + x] = Color.rgb(
+                        (156 + n).coerceIn(0, 255), (128 + n).coerceIn(0, 255), (88 + n).coerceIn(0, 255))
+                }
+            }
+            MOSSY_COBBLE -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val sx = x % 8; val sy = y % 8
+                    val gap = sx == 0 || sx == 7 || sy == 0 || sy == 7
+                    val moss = Math.sin(x * 0.6) + Math.cos(y * 0.5) > 0.7
+                    pixels[y * size + x] = when {
+                        moss -> Color.rgb(86, 126, 62)
+                        gap -> Color.rgb(78, 78, 80)
+                        else -> { val v = 126 + rnd.nextInt(33) - 16; Color.rgb(v, v, v + 4) }
+                    }
+                }
+            }
+            BASALT -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val v = 62 + rnd.nextInt(17) - 8
+                    pixels[y * size + x] = when {
+                        x % 5 == 0 -> Color.rgb(44, 40, 44)
+                        (x * 3 + y * 7) % 19 == 0 -> Color.rgb(86, 78, 84)
+                        else -> Color.rgb(v, v - 2, v + 2)
+                    }
+                }
+            }
+            ANVIL -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    pixels[y * size + x] = when {
+                        y in 2..4 && x in 1..14 -> if (y == 4) Color.rgb(86, 86, 92) else Color.rgb(110, 110, 118)
+                        y in 5..7 && x in 5..10 -> Color.rgb(74, 74, 80)
+                        y in 8..13 && x in 3..12 -> if (x == 3 || x == 12) Color.rgb(66, 66, 72) else Color.rgb(96, 96, 104)
+                        else -> { val n = rnd.nextInt(13) - 6; Color.rgb(58 + n, 58 + n, 64 + n) }
+                    }
                 }
             }
             else -> {}

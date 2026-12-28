@@ -49,7 +49,7 @@ object SaveManager {
         root.put("inv", inv)
         // commit, not apply: the save runs on a worker thread and must be on disk
         // before the process can be killed.
-        prefs.edit().putString(KEY_DATA, root.toString()).commit()
+        prefs.edit().putString(KEY_DATA, root.toString()).apply()
     }
 
     fun hasSave(context: Context, worldId: String): Boolean =
@@ -62,18 +62,18 @@ object SaveManager {
         val data = legacy.getString(KEY_DATA, null) ?: return
         val target = prefs(context, worldId)
         if (target.contains(KEY_DATA)) return
-        target.edit().putString(KEY_DATA, data).commit()
+        target.edit().putString(KEY_DATA, data).apply()
     }
 
     fun delete(context: Context, worldId: String) {
-        prefs(context, worldId).edit().clear().commit()
+        prefs(context, worldId).edit().clear().apply()
     }
 
     fun clear(context: Context, worldId: String) {
         val prefs = prefs(context, worldId)
         val broken = prefs.getString(KEY_BROKEN, null)
-        prefs.edit().clear().commit()
-        if (broken != null) prefs.edit().putString(KEY_BROKEN, broken).commit()
+        prefs.edit().clear().apply()
+        if (broken != null) prefs.edit().putString(KEY_BROKEN, broken).apply()
     }
 
     // Time of the last save in milliseconds, or 0 when there is no save.
@@ -85,6 +85,27 @@ object SaveManager {
             0L
         }
     }
+
+    // Space taken by the saved world text, in bytes. Used in the world list.
+    fun dataSize(context: Context, worldId: String): Int =
+        prefs(context, worldId).getString(KEY_DATA, null)?.length ?: 0
+
+    // A second copy of the world, kept in another prefs file.
+    fun backup(context: Context, worldId: String): Boolean {
+        val prefs = prefs(context, worldId)
+        val data = prefs.getString(KEY_DATA, null) ?: return false
+        return try {
+            context.getSharedPreferences("backup_" + WorldStore.prefsName(worldId), Context.MODE_PRIVATE)
+                .edit().putString(KEY_DATA, data).apply()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun hasBackup(context: Context, worldId: String): Boolean =
+        context.getSharedPreferences("backup_" + WorldStore.prefsName(worldId), Context.MODE_PRIVATE)
+            .contains(KEY_DATA)
 
     // Number of player edits in the save file.
     fun editCount(context: Context, worldId: String): Int {

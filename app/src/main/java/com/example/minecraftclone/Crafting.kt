@@ -2,7 +2,11 @@ package com.example.minecraftclone
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Color
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -33,8 +37,39 @@ object Crafting {
         Recipe(BlockType.SAND, 3, BlockType.CLAY, 1),
         Recipe(BlockType.CLAY, 2, BlockType.BRICK, 1),
         Recipe(BlockType.ICE, 1, BlockType.WATER, 2),
-        Recipe(BlockType.MOSS_STONE, 2, BlockType.COBBLESTONE, 2)
+        Recipe(BlockType.MOSS_STONE, 2, BlockType.COBBLESTONE, 2),
+        // 10.0 blocks
+        Recipe(BlockType.STONE, 2, BlockType.STONE_BRICK, 2),
+        Recipe(BlockType.STONE_BRICK, 2, BlockType.CARVED_STONE, 1),
+        Recipe(BlockType.MOSS_STONE, 2, BlockType.MOSSY_COBBLE, 2),
+        Recipe(BlockType.COBBLESTONE, 3, BlockType.MOSSY_COBBLE, 2),
+        Recipe(BlockType.OBSIDIAN, 1, BlockType.BASALT, 4),
+        Recipe(BlockType.IRON, 3, BlockType.ANVIL, 1),
+        Recipe(BlockType.PLANKS, 6, BlockType.BOOKSHELF, 1),
+        Recipe(BlockType.TALL_GRASS, 4, BlockType.HAY, 1),
+        Recipe(BlockType.SNOW, 3, BlockType.SNOW_BLOCK, 1),
+        Recipe(BlockType.GRASS, 2, BlockType.DIRT_PATH, 2),
+        Recipe(BlockType.DIRT, 2, BlockType.DIRT_PATH, 1)
     )
+
+    // Three groups, so a long list is easy to read.
+    private val build = setOf(
+        BlockType.PLANKS, BlockType.GLASS, BlockType.SANDSTONE, BlockType.BRICK,
+        BlockType.COBBLESTONE, BlockType.STONE, BlockType.STONE_BRICK,
+        BlockType.CARVED_STONE, BlockType.MOSSY_COBBLE, BlockType.BASALT,
+        BlockType.ANVIL, BlockType.SNOW_BLOCK
+    )
+    private val decor = setOf(
+        BlockType.WOOL_WHITE, BlockType.WOOL_RED, BlockType.WOOL_BLUE,
+        BlockType.WOOL_YELLOW, BlockType.WOOL_BLACK, BlockType.BOOKSHELF,
+        BlockType.HAY, BlockType.DIRT_PATH, BlockType.GRASS
+    )
+
+    fun category(recipe: Recipe): Int = when (recipe.output) {
+        in build -> 1
+        in decor -> 2
+        else -> 0
+    }
 }
 
 object CraftDialog {
@@ -44,55 +79,123 @@ object CraftDialog {
         count: (BlockType) -> Int,
         craft: (Recipe, (Boolean) -> Unit) -> Unit
     ) {
-        val layout = LinearLayout(activity).apply {
+        val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(activity.dp(16f), activity.dp(12f), activity.dp(16f), activity.dp(8f))
         }
-        val buttons = mutableListOf<Pair<Recipe, Button>>()
 
-        fun label(recipe: Recipe): String = "${recipe.title}   (есть: ${count(recipe.input)})"
+        // Category row.
+        val categories = arrayOf("Все", "Постройка", "Декор", "Материалы")
+        var category = 0
+        // The list is filled later, after the category row and the search field exist.
+        var update: () -> Unit = {}
+        val categoryRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val categoryButtons = ArrayList<Button>()
+        for ((i, name) in categories.withIndex()) {
+            val b = activity.panelButton(name, Color.rgb(40, 60, 92), 12f)
+            val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            params.marginEnd = activity.dp(4f)
+            b.setOnClickListener {
+                category = i
+                SoundManager.playClick()
+                update()
+            }
+            categoryButtons.add(b)
+            categoryRow.addView(b, params)
+        }
+        root.addView(categoryRow)
 
-        // A recipe the player cannot afford yet is dimmed and does nothing.
-        fun refreshButtons() {
-            for ((r, b) in buttons) {
-                b.text = label(r)
-                val can = count(r.input) >= r.inputCount
+        // Search field for a block name.
+        val search = EditText(activity).apply {
+            hint = "Поиск блока"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#8FA6C8"))
+            textSize = 15f
+            setSingleLine()
+        }
+        root.addView(search)
+
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(activity).apply { addView(list) })
+
+        fun label(recipe: Recipe): String =
+            "${recipe.title}   (есть: ${count(recipe.input)})"
+
+        update = {
+            for ((i, b) in categoryButtons.withIndex()) {
+                b.alpha = if (i == category) 1f else 0.6f
+            }
+            list.removeAllViews()
+            val query = search.text.toString().trim().lowercase()
+            var shown = 0
+            for (recipe in Crafting.recipes) {
+                // 0 = all, 1 = build, 2 = decor, 3 = materials (recipes of the materials group).
+                val want = when (category) {
+                    0 -> -1
+                    3 -> 0
+                    else -> category
+                }
+                if (want >= 0 && Crafting.category(recipe) != want) continue
+                if (query.isNotEmpty() &&
+                    !recipe.title.lowercase().contains(query) &&
+                    !recipe.input.displayName.lowercase().contains(query) &&
+                    !recipe.output.displayName.lowercase().contains(query)
+                ) continue
+                shown++
+                val can = count(recipe.input) >= recipe.inputCount
+                val b = activity.panelButton(label(recipe), textSizeSp = 15f)
                 b.isEnabled = can
                 b.alpha = if (can) 1f else 0.45f
-            }
-        }
-
-        for (recipe in Crafting.recipes) {
-            val button = activity.panelButton(label(recipe), textSizeSp = 15f)
-            button.setOnClickListener {
-                craft(recipe) { ok ->
-                    activity.runOnUiThread {
-                        if (ok) {
-                            SoundManager.playCraft()
-                            Toast.makeText(activity, "Готово: ${recipe.output.displayName}", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(activity, "Не хватает: ${recipe.input.displayName}", Toast.LENGTH_SHORT).show()
-                        }
-                        refreshButtons()
-                    }
+                b.setOnClickListener {
+                    craft(recipe) { ok -> report(activity, recipe, ok) { update() } }
                 }
+                // Long press makes five at once.
+                b.setOnLongClickListener {
+                    repeat(5) { craft(recipe) { ok -> report(activity, recipe, ok) { update() } } }
+                    true
+                }
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                params.bottomMargin = activity.dp(8f)
+                list.addView(b, params)
             }
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            params.bottomMargin = activity.dp(8f)
-            layout.addView(button, params)
-            buttons.add(recipe to button)
+            if (shown == 0) {
+                list.addView(android.widget.TextView(activity).apply {
+                    text = "Ничего не найдено"
+                    setTextColor(Color.WHITE)
+                    textSize = 15f
+                })
+            }
         }
-        refreshButtons()
 
-        // The list can be long on a small screen, so it scrolls.
-        val scroll = ScrollView(activity).apply { addView(layout) }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                update()
+            }
+        })
+
+        update()
 
         AlertDialog.Builder(activity)
-            .setTitle("🔨 Крафт (${Crafting.recipes.size})")
-            .setView(scroll)
+            .setTitle("🔨 Крафт")
+            .setView(root)
             .setPositiveButton("Закрыть", null)
             .show()
+    }
+
+    // Small message after a craft. The list refreshes in both cases.
+    private fun report(activity: Activity, recipe: Recipe, ok: Boolean, after: () -> Unit) {
+        activity.runOnUiThread {
+            if (ok) {
+                SoundManager.playCraft()
+                Toast.makeText(activity, "Готово: ${recipe.output.displayName}", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(activity, "Не хватает: ${recipe.input.displayName}", Toast.LENGTH_SHORT).show()
+            }
+            after()
+        }
     }
 }

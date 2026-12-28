@@ -43,6 +43,20 @@ object TexturePack {
             BlockType.ICE -> "ice"
             BlockType.OBSIDIAN -> "obsidian"
             BlockType.MOSS_STONE -> "moss_stone"
+            BlockType.STONE_BRICK -> "stone_brick"
+            BlockType.CARVED_STONE -> "carved_stone"
+            BlockType.WOOL_WHITE -> "wool_white"
+            BlockType.WOOL_RED -> "wool_red"
+            BlockType.WOOL_BLUE -> "wool_blue"
+            BlockType.WOOL_YELLOW -> "wool_yellow"
+            BlockType.WOOL_BLACK -> "wool_black"
+            BlockType.HAY -> "hay"
+            BlockType.BOOKSHELF -> "bookshelf"
+            BlockType.SNOW_BLOCK -> "snow_block"
+            BlockType.DIRT_PATH -> "dirt_path"
+            BlockType.MOSSY_COBBLE -> "mossy_cobble"
+            BlockType.BASALT -> "basalt"
+            BlockType.ANVIL -> "anvil"
         }
     }
 

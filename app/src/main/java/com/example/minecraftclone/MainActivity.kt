@@ -36,6 +36,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         applyImmersive()
+        CrashLog.install(this)
         SoundManager.init(this)
 
         val world = WorldStore.current(this)
@@ -128,9 +129,26 @@ class MainActivity : Activity() {
             SettingsDialog.show(this) { applySettings() }
         }
         pauseOverlay.onHelp = { HelpDialog.show(this) }
+        pauseOverlay.onStats = {
+            SoundManager.playClick()
+            val text = if (::engine.isInitialized) engine.statsText() else "Мир ещё не готов"
+            android.app.AlertDialog.Builder(this)
+                .setTitle("📊 Статистика")
+                .setMessage(text)
+                .setPositiveButton("Закрыть", null)
+                .show()
+        }
         pauseOverlay.onHome = {
-            surfaceView.queueEvent { engine.teleportToSpawn() }
-            hidePause()
+            // Ask first: the home button sits next to the other buttons.
+            android.app.AlertDialog.Builder(this)
+                .setTitle("🏠 На спавн")
+                .setMessage("Вернуться на точку спавна?")
+                .setPositiveButton("Вернуться") { _, _ ->
+                    surfaceView.queueEvent { engine.teleportToSpawn() }
+                    hidePause()
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
         }
         pauseOverlay.onMenu = { saveAndExit() }
         root.addView(pauseOverlay, FrameLayout.LayoutParams(
@@ -216,6 +234,11 @@ class MainActivity : Activity() {
         engine.setDayMinutes(Settings.dayMinutes(this))
         SoundManager.enabled = Settings.sound(this)
         SoundManager.volume = Settings.volume(this)
+        SoundManager.musicVolume = Settings.musicVolume(this)
+        SoundManager.applyMusicVolume()
+        Vibrate.enabled = Settings.vibration(this)
+        engine.autoJump = Settings.autoJump(this)
+        engine.setRenderDistance(Settings.renderDistance(this))
     }
 
     private fun saveNow() {

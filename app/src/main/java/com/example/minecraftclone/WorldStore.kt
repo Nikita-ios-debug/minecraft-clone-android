@@ -75,6 +75,19 @@ object WorldStore {
         store(context, all)
     }
 
+    // How much space the saved blocks of one world take, in kilobytes.
+    fun sizeKb(context: Context, id: String): Int {
+        val text = SaveManager.dataSize(context, id)
+        return (text / 1024).coerceAtLeast(0)
+    }
+
+    // The world in use first, then the rest as they were made.
+    fun listSorted(context: Context): List<WorldInfo> {
+        val all = list(context)
+        val usedId = Settings.worldId(context)
+        return all.sortedByDescending { if (it.id == usedId) 1 else 0 }
+    }
+
     fun exists(context: Context, id: String): Boolean = list(context).any { it.id == id }
 
     fun count(context: Context): Int = list(context).size

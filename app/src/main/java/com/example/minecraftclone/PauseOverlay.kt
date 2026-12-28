@@ -15,6 +15,7 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
     var onSave: (() -> Unit)? = null
     var onSettings: (() -> Unit)? = null
     var onHelp: (() -> Unit)? = null
+    var onStats: (() -> Unit)? = null
     var onHome: (() -> Unit)? = null
     var onMenu: (() -> Unit)? = null
 
@@ -37,6 +38,7 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
         panel.addView(infoText)
         panel.addView(button(context, "▶  Продолжить", Color.rgb(63, 140, 70)) { onResume?.invoke() })
         panel.addView(button(context, "💾  Сохранить") { onSave?.invoke() })
+        panel.addView(button(context, "📊  Статистика") { onStats?.invoke() })
         panel.addView(button(context, "⚙  Настройки") { onSettings?.invoke() })
         panel.addView(button(context, "❓  Управление") { onHelp?.invoke() })
         panel.addView(button(context, "🏠  На спавн") { onHome?.invoke() })

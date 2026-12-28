@@ -24,6 +24,8 @@ class WorldGenerator(val seed: Int) {
     private val clayNoise = PerlinNoise(seed + 120)
     private val obsidianNoise = PerlinNoise(seed + 130)
     private val mossNoise = PerlinNoise(seed + 140)
+    private val flowerNoise = PerlinNoise(seed + 150)
+    private val basaltNoise = PerlinNoise(seed + 160)
 
     private val heightCache = HashMap<Long, Int>()
     // The cache must not grow without end while the player travels.
@@ -59,8 +61,17 @@ class WorldGenerator(val seed: Int) {
     private fun topBlock(b: Biome, h: Int): BlockType = when (b) {
         Biome.OCEAN -> BlockType.SAND
         Biome.DESERT -> BlockType.SAND
-        Biome.MOUNTAINS -> if (h > 22) BlockType.SNOW else BlockType.STONE
-        Biome.TUNDRA -> if (h > 15) BlockType.SNOW else BlockType.DIRT
+        // A solid snow cap on the high peaks, not a thin layer.
+        Biome.MOUNTAINS -> when {
+            h > 22 -> BlockType.SNOW_BLOCK
+            h <= SEA_LEVEL + 2 -> BlockType.SAND
+            else -> BlockType.STONE
+        }
+        Biome.TUNDRA -> when {
+            h > 15 -> BlockType.SNOW
+            h <= SEA_LEVEL + 2 -> BlockType.SAND
+            else -> BlockType.DIRT
+        }
         Biome.PLAINS, Biome.FOREST ->
             if (h <= SEA_LEVEL + 1) BlockType.SAND else BlockType.GRASS
     }
@@ -103,7 +114,8 @@ class WorldGenerator(val seed: Int) {
         }
 
         if (y < h - 3) {
-            val ore = oreNoise.noise3D(x * 0.3, y * 0.3, z * 0.3)
+            // A lower frequency makes wide veins instead of single blocks.
+            val ore = oreNoise.noise3D(x * 0.16, y * 0.16, z * 0.16)
             if (ore > 0.6) {
                 return when {
                     y < 4 && ore > 0.85 -> BlockType.DIAMOND
@@ -125,6 +137,12 @@ class WorldGenerator(val seed: Int) {
             if (y <= 2 && obsidianNoise.noise3D(x * 0.2, y * 0.2, z * 0.2) > 0.7) {
                 return BlockType.OBSIDIAN
             }
+            // Dark volcanic stone sits in the deep rock of the mountains.
+            if (b == Biome.MOUNTAINS && y < h - 6 &&
+                basaltNoise.noise3D(x * 0.1, y * 0.1, z * 0.1) > 0.55
+            ) {
+                return BlockType.BASALT
+            }
         }
         return BlockType.STONE
     }
@@ -142,11 +160,12 @@ class WorldGenerator(val seed: Int) {
     }
 
     fun buildTree(x: Int, baseY: Int, z: Int, world: World, biome: Biome) {
+        // Mixed heights: the forest now has low and tall trees side by side.
         val h = when (biome) {
-            Biome.FOREST -> (5..8).random()
-            Biome.PLAINS -> (4..6).random()
-            Biome.TUNDRA -> (3..5).random()
-            else -> (4..7).random()
+            Biome.FOREST -> (4..10).random()
+            Biome.PLAINS -> (3..7).random()
+            Biome.TUNDRA -> (3..6).random()
+            else -> (3..8).random()
         }
 
         for (dy in 0 until h) {
@@ -208,6 +227,13 @@ class WorldGenerator(val seed: Int) {
                 if (b == Biome.TUNDRA && h > 15) {
                     world.setBlock(BlockType.SNOW, BlockPosition(x, h + 1, z), false)
                 }
+                // Snow drifts: low humps of snow on the tundra floor.
+                if (b == Biome.TUNDRA && h in (SEA_LEVEL + 3)..15) {
+                    val drift = detailNoise.noise(x * 0.11 + 7.0, z * 0.11)
+                    if (drift > 0.45 && world.getBlock(BlockPosition(x, h + 1, z)) == BlockType.AIR) {
+                        world.setBlock(BlockType.SNOW_BLOCK, BlockPosition(x, h + 1, z), false)
+                    }
+                }
 
                 if (shouldGenerateTree(x, z)) {
                     // No trees on the beach sand or in the water.
@@ -238,6 +264,14 @@ class WorldGenerator(val seed: Int) {
                     }
                     // A few flowers between the grass.
                     if (decorNoise < -0.55) {
+                        val p = BlockPosition(x, h + 1, z)
+                        if (world.getBlock(p) == BlockType.AIR) {
+                            world.setBlock(BlockType.FLOWER, p, false)
+                        }
+                    }
+                    // Flower fields: wide patches with flowers on most blocks.
+                    val field = flowerNoise.noise(x * 0.03, z * 0.03)
+                    if (field > 0.45 && decorNoise > -0.2) {
                         val p = BlockPosition(x, h + 1, z)
                         if (world.getBlock(p) == BlockType.AIR) {
                             world.setBlock(BlockType.FLOWER, p, false)

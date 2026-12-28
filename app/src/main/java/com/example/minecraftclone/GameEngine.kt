@@ -158,6 +158,8 @@ class GameEngine(
     @Volatile
     private var currentFps = 60
     private var runMode = false
+    var autoJump = true
+    private var distanceSetting = 0
     private var wasInWater = false
     private var lastDayTime = 0.25f
     private var surfaceWidth = 1
@@ -180,7 +182,10 @@ class GameEngine(
         if (value) {
             endBreak()
             stepDelay = 0f
+            // The music stops on the pause screen and comes back in the game.
+            SoundManager.stopMusic()
         } else {
+            if (::dayNight.isInitialized) SoundManager.startMusic(dayNight.isNight())
             // Do not count the pause time as one long frame.
             lastTime = System.currentTimeMillis()
         }
@@ -195,12 +200,36 @@ class GameEngine(
                 "Режим: $mode  •  FPS $currentFps"
     }
 
+    // Full statistics for the pause screen.
+    fun statsText(): String {
+        if (!::dayNight.isInitialized) return "Мир ещё не готов"
+        val clock = dayNight.clockText()
+        val day = dayNight.dayNumber
+        val biome = generator.biomeMapper.biomeAt(floorInt(player.x), floorInt(player.z))
+        val minutes = (distanceWalked / 4f).toInt()
+        return buildString {
+            append("Мир: ").append(worldName).append('\n')
+            append("Сид: ").append(seed).append('\n')
+            append("Время: ").append(clock).append(", день ").append(day).append('\n')
+            append("Биом: ").append(biome.displayName).append('\n')
+            append("Координаты: ").append(player.x.toInt()).append(", ")
+            append(player.y.toInt()).append(", ").append(player.z.toInt()).append('\n')
+            append("Поставлено блоков: ").append(placedCount).append('\n')
+            append("Сломано блоков: ").append(brokenCount).append('\n')
+            append("Пройдено: ").append(distanceWalked.toInt()).append(" м (")
+            append(minutes).append(" мин)")
+            append("\nРежим: ").append(if (creative) "творческий" else "выживание")
+            append("\nFPS: ").append(currentFps)
+        }
+    }
+
     fun setQuality(level: Int) {
         val next = level.coerceIn(0, 2)
         val changed = next != qualityLevel
         qualityLevel = next
         qualityChosen = true
-        renderDistance = when (qualityLevel) {
+        // The player may pick the distance by hand; it wins over the quality level.
+        renderDistance = if (distanceSetting in 2..8) distanceSetting else when (qualityLevel) {
             0 -> 3
             1 -> 4
             else -> 6
@@ -216,6 +245,12 @@ class GameEngine(
             refreshDrawOrder()
             lastChunkUpdate = 0L
         }
+    }
+
+    // Slider in the settings: 2 .. 8 chunks, or the value of the quality level.
+    fun setRenderDistance(chunks: Int) {
+        distanceSetting = chunks.coerceIn(0, 8)
+        setQuality(qualityLevel)
     }
 
     fun applyFov(value: Float) {
@@ -234,6 +269,9 @@ class GameEngine(
     }
 
     fun initialize() {
+        distanceSetting = Settings.renderDistance(context)
+        autoJump = Settings.autoJump(context)
+        SoundManager.musicVolume = Settings.musicVolume(context)
         // Never overwrite a quality level that the player already picked.
         if (!qualityChosen) {
             // No saved level yet: pick one by the phone memory and keep it.
@@ -460,8 +498,30 @@ class GameEngine(
                 GLES30.glUniform1f(uFogEnd, 12f)
                 GLES30.glUniform1f(uUnderwater, 1f)
             } else {
-                GLES30.glUniform3f(uFogColor, skyColor[0] * 0.85f + 0.1f,
-                    skyColor[1] * 0.85f + 0.12f, skyColor[2] * 0.85f + 0.12f)
+                // The fog takes the colour of the biome: warm sand, cold snow, green forest.
+                val fogBiome = generator.biomeMapper.biomeAt(floorInt(player.x), floorInt(player.z))
+                val kr = when (fogBiome) {
+                    Biome.DESERT -> 0.10f
+                    Biome.TUNDRA -> -0.01f
+                    Biome.FOREST -> -0.02f
+                    Biome.OCEAN -> -0.02f
+                    else -> 0f
+                }
+                val kg = when (fogBiome) {
+                    Biome.DESERT -> 0.05f
+                    Biome.FOREST -> 0.02f
+                    else -> 0f
+                }
+                val kb = when (fogBiome) {
+                    Biome.TUNDRA -> 0.05f
+                    Biome.OCEAN -> 0.06f
+                    Biome.DESERT -> -0.03f
+                    else -> 0f
+                }
+                GLES30.glUniform3f(uFogColor,
+                    (skyColor[0] * 0.85f + 0.1f + kr).coerceIn(0f, 1f),
+                    (skyColor[1] * 0.85f + 0.12f + kg).coerceIn(0f, 1f),
+                    (skyColor[2] * 0.85f + 0.12f + kb).coerceIn(0f, 1f))
                 GLES30.glUniform1f(uFogStart, fogEnd * 0.6f)
                 GLES30.glUniform1f(uFogEnd, fogEnd)
                 GLES30.glUniform1f(uUnderwater, 0f)
@@ -556,16 +616,17 @@ class GameEngine(
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         for (mob in mobs) {
             val kind = mob.kind
+            val s = mob.scale
             val yawDegrees = Math.toDegrees(mob.yaw.toDouble()).toFloat()
-            drawFlatCube(kind.color, mob.x, mob.y + kind.height / 2f, mob.z,
-                kind.width, kind.height, kind.width * 1.5f, yawDegrees)
+            drawFlatCube(kind.color, mob.x, mob.y + kind.height * s / 2f, mob.z,
+                kind.width * s, kind.height * s, kind.width * 1.5f * s, yawDegrees)
             val fx = Math.sin(mob.yaw.toDouble()).toFloat()
             val fz = Math.cos(mob.yaw.toDouble()).toFloat()
             // The head bobs a little while the animal walks.
             val bob = kotlin.math.sin(mob.phase.toDouble()).toFloat() * 0.04f
-            val headY = mob.y + kind.height + 0.18f + bob
-            drawFlatCube(darken(kind.color), mob.x + fx * kind.width * 0.6f, headY,
-                mob.z + fz * kind.width * 0.6f, 0.42f, 0.38f, 0.42f, yawDegrees)
+            val headY = mob.y + kind.height * s + 0.18f * s + bob
+            drawFlatCube(darken(kind.color), mob.x + fx * kind.width * s * 0.6f, headY,
+                mob.z + fz * kind.width * s * 0.6f, 0.42f * s, 0.38f * s, 0.42f * s, yawDegrees)
         }
         GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
     }
@@ -612,13 +673,15 @@ class GameEngine(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
         ExtraGL.edges().draw(attribPos, attribNorm, attribUV)
 
-        // Cracks: the same cube with the crack texture, transparent between the lines.
+                    // Cracks: the same cube with the crack texture, transparent between the lines.
+        // Four steps, so the player sees how far the work is.
         if (breakTarget != null && breakProgress > 0f) {
+            val step = ((breakProgress * 4f).toInt() + 1).coerceIn(1, 4) / 4f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, target.x.toFloat(), target.y.toFloat(), target.z.toFloat())
             Matrix.scaleM(modelMatrix, 0, 1.01f, 1.01f, 1.01f)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
-            GLES30.glUniform1f(uCrack, breakProgress * 0.85f)
+            GLES30.glUniform1f(uCrack, step * 0.85f)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ExtraGL.crack())
             ExtraGL.cube().draw(attribPos, attribNorm, attribUV)
         }
@@ -651,6 +714,7 @@ class GameEngine(
         }
 
         applyPhysics(dt)
+        if (autoJump) tryAutoJump()
         // Distance walked, for the information panel and the save file.
         val stepX = player.x - wasX
         val stepZ = player.z - wasZ
@@ -708,12 +772,40 @@ class GameEngine(
         }
     }
 
-    // Quiet background sound now and then: wind by day, crickets by night.
+    // Music follows the day and the night. One quiet sound plays now and then.
     private fun updateAmbient() {
+        val night = dayNight.isNight()
+        if (SoundManager.enabled && SoundManager.musicVolume > 0f) SoundManager.startMusic(night)
+        else SoundManager.stopMusic()
+
         val now = System.currentTimeMillis()
         if (now - lastAmbient < 12000) return
         lastAmbient = now
-        SoundManager.playAmbient(dayNight.isNight())
+        val x = floorInt(player.x)
+        val z = floorInt(player.z)
+        val surface = generator.surfaceHeight(x, z)
+        val biome = generator.biomeMapper.biomeAt(x, z)
+        when {
+            // Deep under the ground: only drops of water.
+            player.y < surface - 4f -> SoundManager.playDrip()
+            night -> { SoundManager.playAmbient(true); SoundManager.playCrickets() }
+            biome == Biome.MOUNTAINS && player.y > 18f -> SoundManager.playWind()
+            else -> { SoundManager.playAmbient(false); SoundManager.playBirds() }
+        }
+    }
+
+    // Walk into a one block step: the player jumps over it alone.
+    private fun tryAutoJump() {
+        if (!player.isGrounded || player.inWater || !player.isMoving()) return
+        val len = Math.sqrt((player.vx * player.vx + player.vz * player.vz).toDouble()).toFloat()
+        if (len < 0.2f) return
+        val ax = floorInt(player.x + player.vx / len * 0.6f)
+        val az = floorInt(player.z + player.vz / len * 0.6f)
+        val feetY = floorInt(player.y + 0.1f)
+        val blocked = world.getBlock(ax, feetY, az).isSolid
+        val free = !world.getBlock(ax, feetY + 1, az).isSolid &&
+                !world.getBlock(ax, feetY + 2, az).isSolid
+        if (blocked && free) player.jump()
     }
 
     // The player holds the break button: cracks grow, then the block falls.
@@ -795,12 +887,18 @@ class GameEngine(
             // An animal runs away when the player comes too close.
             val pdx = mob.x - player.x
             val pdz = mob.z - player.z
-            if (pdx * pdx + pdz * pdz < 9f) mob.fleeFrom(player.x, player.z)
+            if (pdx * pdx + pdz * pdz < 25f) mob.fleeFrom(player.x, player.z)
             // Look at the ground ahead first: an animal never walks onto water.
             val nextX = mob.x + Math.sin(mob.yaw.toDouble()).toFloat() * mob.kind.speed * dt
             val nextZ = mob.z + Math.cos(mob.yaw.toDouble()).toFloat() * mob.kind.speed * dt
             val groundAhead = generator.surfaceHeight(floorInt(nextX), floorInt(nextZ))
             if (groundAhead <= WorldGenerator.SEA_LEVEL) {
+                mob.turnAround()
+                continue
+            }
+            // A cliff ahead: the animal turns instead of falling down.
+            val ownGround = generator.surfaceHeight(floorInt(mob.x), floorInt(mob.z))
+            if (ownGround - groundAhead > 2) {
                 mob.turnAround()
                 continue
             }
@@ -836,15 +934,28 @@ class GameEngine(
         val z = key.z * world.chunkSize + rnd.nextInt(world.chunkSize) + 0.5f
         val ground = generator.surfaceHeight(floorInt(x), floorInt(z))
         if (ground <= WorldGenerator.SEA_LEVEL) return
-        // No animals in the desert: there is nothing to eat there.
-        if (generator.biomeMapper.biomeAt(floorInt(x), floorInt(z)) == Biome.DESERT) return
+        val biome = generator.biomeMapper.biomeAt(floorInt(x), floorInt(z))
+        if (biome == Biome.OCEAN) return
         val dx = x - player.x
         val dz = z - player.z
         val distance = Math.sqrt((dx * dx + dz * dz).toDouble()).toFloat()
         // Do not drop an animal right in front of the player.
         if (distance < 6f) return
-        val kind = MobKind.values()[rnd.nextInt(MobKind.values().size)]
-        val mob = Mob(x, z, kind)
+        // Every biome has its own animals.
+        val kind = when (biome) {
+            Biome.DESERT -> MobKind.RABBIT
+            Biome.TUNDRA -> if (rnd.nextBoolean()) MobKind.WOLF else MobKind.RABBIT
+            Biome.MOUNTAINS -> MobKind.WOLF
+            else -> when (rnd.nextInt(5)) {
+                0 -> MobKind.PIG
+                1 -> MobKind.SHEEP
+                2 -> MobKind.COW
+                3 -> MobKind.CHICKEN
+                else -> MobKind.HORSE
+            }
+        }
+        val baby = rnd.nextFloat() < 0.15f
+        val mob = Mob(x, z, kind, baby)
         mob.spawnAt(x, z, ground + 0.5f)
         mobs.add(mob)
     }
@@ -986,6 +1097,7 @@ class GameEngine(
         if (!creative) blockCounts.incrementAndGet(type.id)
         brokenCount++
         SoundManager.playBreak(type)
+        Vibrate.breakTick(context)
         rebuildAround(pos)
     }
 

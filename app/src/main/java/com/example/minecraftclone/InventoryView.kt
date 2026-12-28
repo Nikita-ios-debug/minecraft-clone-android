@@ -17,7 +17,13 @@ class InventoryView(context: Context) : View(context) {
         BlockType.COAL, BlockType.IRON, BlockType.GOLD, BlockType.DIAMOND,
         BlockType.TALL_GRASS, BlockType.FLOWER, BlockType.CACTUS, BlockType.WATER,
         BlockType.BEDROCK, BlockType.GRAVEL, BlockType.CLAY, BlockType.ICE,
-        BlockType.OBSIDIAN, BlockType.MOSS_STONE
+        BlockType.OBSIDIAN, BlockType.MOSS_STONE,
+        // 10.0 blocks
+        BlockType.STONE_BRICK, BlockType.CARVED_STONE, BlockType.MOSSY_COBBLE,
+        BlockType.BASALT, BlockType.ANVIL, BlockType.BOOKSHELF,
+        BlockType.HAY, BlockType.SNOW_BLOCK, BlockType.DIRT_PATH,
+        BlockType.WOOL_WHITE, BlockType.WOOL_RED, BlockType.WOOL_BLUE,
+        BlockType.WOOL_YELLOW, BlockType.WOOL_BLACK
     )
 
     // How many blocks of each type the player holds. Set by the game.

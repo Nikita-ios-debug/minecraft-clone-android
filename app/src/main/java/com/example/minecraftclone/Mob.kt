@@ -14,7 +14,9 @@ enum class MobKind(val color: Int, val height: Float, val width: Float, val spee
     RABBIT(0xFFD8CBD0.toInt(), 0.3f, 0.4f, 2.4f)
 }
 
-class Mob(var x: Float, var z: Float, val kind: MobKind) {
+class Mob(var x: Float, var z: Float, val kind: MobKind, val baby: Boolean = false) {
+    // A baby is a smaller copy of the same animal.
+    val scale: Float get() = if (baby) 0.55f else 1f
     var y = 0f
     var yaw = 0f
     // Walk cycle for the head bob.

@@ -15,6 +15,14 @@ object SoundManager {
     @Volatile
     var volume = 0.8f
 
+    // Music has its own volume, so the player can turn it down alone.
+    @Volatile
+    var musicVolume = 0.5f
+
+    // Stream of the looping music track, 0 when nothing plays.
+    private var musicStream = 0
+    private var musicName = ""
+
     private var pool: SoundPool? = null
     private val ids = HashMap<String, Int>()
     private val rnd = Random()
@@ -44,7 +52,13 @@ object SoundManager {
         "mob_chicken" to R.raw.mob_chicken,
         "mob_horse" to R.raw.mob_horse,
         "mob_wolf" to R.raw.mob_wolf,
-        "mob_rabbit" to R.raw.mob_rabbit
+        "mob_rabbit" to R.raw.mob_rabbit,
+        "ambient_birds" to R.raw.ambient_birds,
+        "ambient_crickets" to R.raw.ambient_crickets,
+        "ambient_drip" to R.raw.ambient_drip,
+        "ambient_wind" to R.raw.ambient_wind,
+        "music_day" to R.raw.music_day,
+        "music_night" to R.raw.music_night
     )
 
     fun init(context: Context) {
@@ -104,6 +118,54 @@ object SoundManager {
     // Quiet background sound: wind by day, crickets by night.
     fun playAmbient(night: Boolean) = play(if (night) "ambient_night" else "ambient_day", 0.35f, 1f)
 
+    // A single quiet sound from the place the player stands in.
+    fun playBirds() = play("ambient_birds", 0.4f, 1f)
+    fun playCrickets() = play("ambient_crickets", 0.35f, 1f)
+    fun playDrip() = play("ambient_drip", 0.45f, 1f)
+    fun playWind() = play("ambient_wind", 0.35f, 1f)
+
+    // Looping music: the day track and the night track. A new track replaces the old one.
+    fun startMusic(night: Boolean) {
+        if (!enabled || musicVolume <= 0f) {
+            stopMusic()
+            return
+        }
+        val name = if (night) "music_night" else "music_day"
+        if (name == musicName && musicStream != 0) return
+        stopMusic()
+        val p = pool ?: return
+        val id = ids[name] ?: return
+        if (id == 0) return
+        try {
+            musicStream = p.play(id, musicVolume, musicVolume, 0, -1, 1f)
+            musicName = name
+        } catch (_: Exception) {
+            musicStream = 0
+        }
+    }
+
+    fun stopMusic() {
+        val p = pool ?: return
+        if (musicStream != 0) {
+            try {
+                p.stop(musicStream)
+            } catch (_: Exception) {
+            }
+        }
+        musicStream = 0
+        musicName = ""
+    }
+
+    // The music volume slider changed while the track plays.
+    fun applyMusicVolume() {
+        val p = pool ?: return
+        if (musicStream == 0) return
+        try {
+            p.setVolume(musicStream, musicVolume, musicVolume)
+        } catch (_: Exception) {
+        }
+    }
+
     fun playMob(kind: MobKind) = when (kind) {
         MobKind.PIG -> play("mob_pig", 0.5f, rate())
         MobKind.SHEEP -> play("mob_sheep", 0.5f, rate())
@@ -118,9 +180,10 @@ object SoundManager {
         BlockType.STONE, BlockType.BRICK, BlockType.COAL, BlockType.IRON,
         BlockType.GOLD, BlockType.DIAMOND, BlockType.SANDSTONE,
         BlockType.BEDROCK, BlockType.COBBLESTONE, BlockType.OBSIDIAN,
-        BlockType.MOSS_STONE -> "dig_stone"
-        BlockType.WOOD, BlockType.PLANKS -> "dig_wood"
-        BlockType.SAND, BlockType.GRAVEL, BlockType.CLAY -> "dig_sand"
+        BlockType.MOSS_STONE, BlockType.STONE_BRICK, BlockType.CARVED_STONE,
+        BlockType.MOSSY_COBBLE, BlockType.BASALT, BlockType.ANVIL -> "dig_stone"
+        BlockType.WOOD, BlockType.PLANKS, BlockType.BOOKSHELF -> "dig_wood"
+        BlockType.SAND, BlockType.GRAVEL, BlockType.CLAY, BlockType.SNOW_BLOCK -> "dig_sand"
         BlockType.GLASS, BlockType.ICE -> "dig_glass"
         else -> "dig_grass"
     }
@@ -129,14 +192,17 @@ object SoundManager {
         BlockType.STONE, BlockType.BRICK, BlockType.COAL, BlockType.IRON,
         BlockType.GOLD, BlockType.DIAMOND, BlockType.SANDSTONE,
         BlockType.BEDROCK, BlockType.GLASS, BlockType.COBBLESTONE,
-        BlockType.OBSIDIAN, BlockType.MOSS_STONE -> "step_stone"
-        BlockType.WOOD, BlockType.PLANKS -> "step_wood"
+        BlockType.OBSIDIAN, BlockType.MOSS_STONE, BlockType.STONE_BRICK,
+        BlockType.CARVED_STONE, BlockType.MOSSY_COBBLE, BlockType.BASALT,
+        BlockType.ANVIL -> "step_stone"
+        BlockType.WOOD, BlockType.PLANKS, BlockType.BOOKSHELF -> "step_wood"
         BlockType.SAND, BlockType.GRAVEL, BlockType.CLAY -> "step_sand"
-        BlockType.SNOW, BlockType.ICE -> "step_snow"
+        BlockType.SNOW, BlockType.ICE, BlockType.SNOW_BLOCK -> "step_snow"
         else -> "step_grass"
     }
 
     fun release() {
+        stopMusic()
         pool?.release()
         pool = null
         ids.clear()
