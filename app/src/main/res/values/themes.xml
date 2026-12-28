@@ -2,17 +2,35 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The newer items are ignored by old Android versions, so no crash there. -->
     <style name="Theme.MinecraftClone" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorAccent">#2FBF62</item>
+        <item name="android:colorAccent" tools:targetApi="21">#2FBF62</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">#08101F</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
     </style>
 
     <style name="Theme.MinecraftClone.Fullscreen" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorAccent">#2FBF62</item>
+        <item name="android:colorAccent" tools:targetApi="21">#2FBF62</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">#08101F</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="23">false</item>
+    </style>
+
+    <!-- Rounded dark dialog. Every screen of the game uses this theme. -->
+    <style name="Theme.MinecraftClone.Dialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="colorAccent">#2FBF62</item>
+        <item name="android:colorAccent" tools:targetApi="21">#2FBF62</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#9DB4D2</item>
+        <item name="android:windowMinWidthMajor">92%</item>
+        <item name="android:windowMinWidthMinor">94%</item>
+        <item name="android:backgroundDimAmount">0.6</item>
     </style>
 </resources>

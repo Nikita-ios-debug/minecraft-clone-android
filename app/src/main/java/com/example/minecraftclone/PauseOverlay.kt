@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 // Dark overlay with the pause buttons. The game keeps drawing behind it.
@@ -19,49 +20,110 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
     var onHome: (() -> Unit)? = null
     var onMenu: (() -> Unit)? = null
 
-    private val infoText = context.titleText("", 14f)
-
-    private val panel = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    private val infoText = TextView(context).apply {
+        setTextColor(Palette.TEXT_DIM)
+        textSize = 13f
         gravity = Gravity.CENTER
-        setPadding(context.dp(20f), context.dp(18f), context.dp(20f), context.dp(20f))
-        background = context.rounded(Color.argb(240, 16, 28, 46), 20f,
-            Color.argb(190, 130, 195, 255), 2f)
+        setPadding(0, 0, 0, context.dp(10f))
     }
 
+    private val card = context.card(24f)
+
     init {
-        setBackgroundColor(Color.argb(160, 4, 10, 20))
+        setBackgroundColor(Color.argb(190, 3, 8, 16))
         isClickable = true
         visibility = GONE
 
-        panel.addView(context.titleText("ПАУЗА", 24f))
-        panel.addView(infoText)
-        panel.addView(button(context, "▶  Продолжить", Color.rgb(63, 140, 70)) { onResume?.invoke() })
-        panel.addView(button(context, "💾  Сохранить") { onSave?.invoke() })
-        panel.addView(button(context, "📊  Статистика") { onStats?.invoke() })
-        panel.addView(button(context, "⚙  Настройки") { onSettings?.invoke() })
-        panel.addView(button(context, "❓  Управление") { onHelp?.invoke() })
-        panel.addView(button(context, "🏠  На спавн") { onHome?.invoke() })
-        panel.addView(button(context, "🚪  Выйти в меню") { onMenu?.invoke() })
+        val heading = TextView(context).apply {
+            text = "ПАУЗА"
+            setTextColor(Palette.TEXT)
+            textSize = 22f
+            letterSpacing = 0.18f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, context.dp(6f))
+        }
+        card.addView(heading)
+        card.addView(infoText)
 
-        addView(panel, LayoutParams(context.dp(280f), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        // Play again takes the full width, the rest sits in two columns.
+        card.addView(wide(context, "▶  Продолжить", Palette.ACCENT) { onResume?.invoke() })
+        card.addView(pair(context,
+            "💾  Сохранить" to { onSave?.invoke() },
+            "📊  Статистика" to { onStats?.invoke() }))
+        card.addView(pair(context,
+            "⚙  Настройки" to { onSettings?.invoke() },
+            "❓  Помощь" to { onHelp?.invoke() }))
+        card.addView(pair(context,
+            "🏠  На спавн" to { onHome?.invoke() },
+            "🚪  В меню" to { onMenu?.invoke() }, Palette.DANGER))
+
+        // Centred card that scrolls when the screen is short, for example
+        // in landscape on a small phone.
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(context.dp(16f), context.dp(16f), context.dp(16f), context.dp(16f))
+        }
+        column.addView(card, LinearLayout.LayoutParams(cardWidth(context), LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            addView(column)
+        }
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    private fun cardWidth(context: Context): Int {
+        val screenDp = (context.resources.displayMetrics.widthPixels /
+            context.resources.displayMetrics.density).toInt()
+        return context.dp(minOf(340, maxOf(240, screenDp - 48)).toFloat())
+    }
+
+    private fun wide(context: Context, text: String, fill: Int, action: () -> Unit): Button {
+        val b = context.panelButton(text, fill, 17f)
+        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(52f))
+        params.bottomMargin = context.dp(10f)
+        b.layoutParams = params
+        b.setOnClickListener {
+            SoundManager.playClick()
+            action()
+        }
+        return b
+    }
+
+    private fun pair(
+        context: Context,
+        left: Pair<String, () -> Unit>,
+        right: Pair<String, () -> Unit>,
+        rightFill: Int = Palette.BLUE
+    ): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val leftButton = context.panelButton(left.first, Palette.BLUE, 14f)
+        leftButton.setOnClickListener {
+            SoundManager.playClick()
+            left.second()
+        }
+        val rightButton = context.panelButton(right.first, rightFill, 14f)
+        rightButton.setOnClickListener {
+            SoundManager.playClick()
+            right.second()
+        }
+        val leftParams = LinearLayout.LayoutParams(0, context.dp(50f), 1f)
+        leftParams.marginEnd = context.dp(8f)
+        row.addView(leftButton, leftParams)
+        row.addView(rightButton, LinearLayout.LayoutParams(0, context.dp(50f), 1f))
+        val rowParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        rowParams.bottomMargin = context.dp(10f)
+        row.layoutParams = rowParams
+        return row
     }
 
     // World name, time and frame rate under the title.
     fun setInfo(text: String) {
         infoText.text = text
-    }
-
-    private fun button(context: Context, text: String, fill: Int = Color.rgb(46, 58, 79),
-                       action: () -> Unit): Button {
-        val b = context.panelButton(text, fill, 18f)
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, context.dp(50f)
-        )
-        params.bottomMargin = context.dp(10f)
-        b.layoutParams = params
-        b.setOnClickListener { action() }
-        return b
     }
 
     fun showPause() {

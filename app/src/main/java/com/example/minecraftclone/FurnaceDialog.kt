@@ -18,7 +18,7 @@ object FurnaceDialog {
     ) {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(activity.dp(16f), activity.dp(12f), activity.dp(16f), activity.dp(8f))
+            setPadding(0, activity.dp(4f), 0, activity.dp(4f))
         }
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(activity).apply { addView(list) })
@@ -59,13 +59,13 @@ object FurnaceDialog {
             }
             list.addView(TextView(activity).apply {
                 text = "Печь работает без топлива. Слитки нужны для железных инструментов."
-                setTextColor(Color.parseColor("#8FA6C8"))
+                setTextColor(Palette.TEXT_DIM)
                 textSize = 13f
             })
         }
         build()
 
-        AlertDialog.Builder(activity)
+        activity.dialogBuilder()
             .setTitle("🔥 Печь")
             .setView(root)
             .setPositiveButton("Закрыть", null)

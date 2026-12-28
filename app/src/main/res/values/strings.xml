@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name">BlockCraft</string>
     <string name="menu_title">BLOCKCRAFT</string>
-    <string name="menu_subtitle">VOXEL SANDBOX</string>
+    <string name="menu_subtitle">ВОКСЕЛЬНАЯ ПЕСОЧНИЦА</string>
     <string name="menu_play">▶  Играть</string>
     <string name="menu_worlds">🌍  Миры</string>
     <string name="menu_settings">⚙  Настройки</string>
     <string name="menu_about">ℹ  Об игре</string>
     <string name="menu_quit">✕  Выход</string>
-    <string name="menu_version">Версия 10.2</string>
+    <string name="menu_version">Версия 11.0</string>
     <string name="menu_credits">© Nikita-ios-debug</string>
 </resources>

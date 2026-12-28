@@ -88,7 +88,7 @@ object CraftDialog {
     ) {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(activity.dp(16f), activity.dp(12f), activity.dp(16f), activity.dp(8f))
+            setPadding(0, activity.dp(4f), 0, activity.dp(4f))
         }
 
         // Category row.
@@ -99,7 +99,7 @@ object CraftDialog {
         val categoryRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val categoryButtons = ArrayList<Button>()
         for ((i, name) in categories.withIndex()) {
-            val b = activity.panelButton(name, Color.rgb(40, 60, 92), 12f)
+            val b = activity.panelButton(name, Palette.BUTTON, 12f)
             val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             params.marginEnd = activity.dp(4f)
             b.setOnClickListener {
@@ -114,13 +114,18 @@ object CraftDialog {
 
         // Search field for a block name.
         val search = EditText(activity).apply {
-            hint = "Поиск"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#8FA6C8"))
+            hint = "Поиск по названию"
+            setTextColor(Palette.TEXT)
+            setHintTextColor(Palette.TEXT_DIM)
             textSize = 15f
             setSingleLine()
+            setPadding(activity.dp(10f), activity.dp(8f), activity.dp(10f), activity.dp(8f))
+            background = activity.rounded(Palette.CHIP, 12f, Palette.STROKE, 1f)
         }
-        root.addView(search)
+        val searchParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        searchParams.topMargin = activity.dp(8f)
+        root.addView(search, searchParams)
 
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(activity).apply { addView(list) })
@@ -130,7 +135,10 @@ object CraftDialog {
 
         update = {
             for ((i, b) in categoryButtons.withIndex()) {
-                b.alpha = if (i == category) 1f else 0.6f
+                b.background = activity.pressable(
+                    if (i == category) Palette.ACCENT else Palette.BUTTON,
+                    radiusDp = 12f)
+                b.setTextColor(if (i == category) Palette.TEXT else Palette.TEXT_DIM)
             }
             list.removeAllViews()
             val query = search.text.toString().trim().lowercase()
@@ -217,7 +225,7 @@ object CraftDialog {
 
         update()
 
-        AlertDialog.Builder(activity)
+        activity.dialogBuilder()
             .setTitle("🔨 Крафт")
             .setView(root)
             .setPositiveButton("Закрыть", null)

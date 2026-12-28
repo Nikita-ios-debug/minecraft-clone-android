@@ -2,11 +2,13 @@ package com.example.minecraftclone
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -33,6 +35,9 @@ class MainActivity : Activity() {
     private lateinit var pauseBtn: Button
     private var runActive = false
     private var worldName = ""
+    // Space taken by the cutout and the gesture bar.
+    private var insetTop = 0
+    private var insetBottom = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,10 +122,10 @@ class MainActivity : Activity() {
 
         val crosshair = TextView(this).apply {
             text = "+"
-            textSize = 30f
-            setTextColor(android.graphics.Color.WHITE)
+            textSize = 26f
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
+            setShadowLayer(4f, 1f, 1f, Color.BLACK)
         }
         root.addView(crosshair, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
@@ -138,7 +143,7 @@ class MainActivity : Activity() {
         pauseOverlay.onStats = {
             SoundManager.playClick()
             val text = if (::engine.isInitialized) engine.statsText() else "Мир ещё не готов"
-            android.app.AlertDialog.Builder(this)
+            dialogBuilder()
                 .setTitle("📊 Статистика")
                 .setMessage(text)
                 .setPositiveButton("Закрыть", null)
@@ -146,7 +151,7 @@ class MainActivity : Activity() {
         }
         pauseOverlay.onHome = {
             // Ask first: the home button sits next to the other buttons.
-            android.app.AlertDialog.Builder(this)
+            dialogBuilder()
                 .setTitle("🏠 На спавн")
                 .setMessage("Вернуться на точку спавна?")
                 .setPositiveButton("Вернуться") { _, _ ->
@@ -168,6 +173,9 @@ class MainActivity : Activity() {
 
         setContentView(root)
 
+        // The cutout and the gesture bar change the free space: lay out again.
+        root.setOnApplyWindowInsetsListener { _, insets -> readInsets(insets); insets }
+
         engine.setLookJoystick(joystickRight)
         surfaceView.setRenderer(engine)
 
@@ -184,6 +192,28 @@ class MainActivity : Activity() {
             engine.initialize()
             runOnUiThread { surfaceView.onResume() }
         }.start()
+    }
+
+    // Read the size of the cutout and the system bars on every Android version.
+    private fun readInsets(insets: WindowInsets) {
+        val top: Int
+        val bottom: Int
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bars = insets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            top = bars.top
+            bottom = bars.bottom
+        } else {
+            @Suppress("DEPRECATION")
+            top = insets.systemWindowInsetTop
+            @Suppress("DEPRECATION")
+            bottom = insets.systemWindowInsetBottom
+        }
+        if (top != insetTop || bottom != insetBottom) {
+            insetTop = top
+            insetBottom = bottom
+            layoutForOrientation()
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -297,63 +327,75 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        applyImmersive()
         layoutForOrientation()
     }
 
-    // All sizes in dp. The controls sit in the corners and leave the middle free.
+    // Left side: walk stick and the three work buttons above it.
+    // Right side: look stick and the four action buttons in a square.
     private fun layoutForOrientation() {
-        val shortSide = minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
-        val screenDp = (shortSide / resources.displayMetrics.density).toInt()
+        val metrics = resources.displayMetrics
+        val shortDp = (minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density).toInt()
 
-        val jsDp = (screenDp * 0.36f).toInt().coerceIn(140, 240)
-        val js = dp(jsDp.toFloat())
+        val stickDp = (shortDp * 0.34f).toInt().coerceIn(126, 216)
+        val stick = dp(stickDp.toFloat())
+        val edge = dp(14f)
+        val bottom = dp(12f) + insetBottom
+        val gap = dp(10f)
 
-        joystickLeft.layoutParams = FrameLayout.LayoutParams(js, js, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(dp(16f), 0, 0, dp(14f))
+        joystickLeft.layoutParams = FrameLayout.LayoutParams(stick, stick, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(edge, 0, 0, bottom)
         }
-        joystickRight.layoutParams = FrameLayout.LayoutParams(js, js, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, dp(16f), dp(14f))
+        joystickRight.layoutParams = FrameLayout.LayoutParams(stick, stick, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, edge, bottom)
         }
 
         inventory.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(10f)
+            bottomMargin = bottom + dp(4f)
         }
 
-        val action = dp(54f)
-        val edge = dp(18f)
-        val aboveJoystick = js + dp(22f)
+        val action = dp((shortDp * 0.16f).toInt().coerceIn(54, 72).toFloat())
+        val cluster = bottom + stick + dp(14f)
+        val right = edge
+        val left = edge + action + gap
+        val top2 = cluster + action + gap
 
+        // Break and place in the lower row, jump and run above them.
         breakBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, edge, aboveJoystick)
+            setMargins(0, 0, right, cluster)
         }
         placeBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, edge + action + dp(10f), aboveJoystick)
+            setMargins(0, 0, left, cluster)
         }
         jumpBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, edge + (action + dp(10f)) * 2, aboveJoystick)
+            setMargins(0, 0, right, top2)
+        }
+        runBtn.layoutParams = FrameLayout.LayoutParams(action, action, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, left, top2)
         }
 
-        val top = dp(14f)
+        // Craft, tools and furnace in one column on the left.
+        val small = (action * 0.86f).toInt()
+        craftBtn.layoutParams = FrameLayout.LayoutParams(small, small, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(edge, 0, 0, cluster)
+        }
+        toolBtn.layoutParams = FrameLayout.LayoutParams(small, small, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(edge, 0, 0, cluster + small + gap)
+        }
+        furnaceBtn.layoutParams = FrameLayout.LayoutParams(small, small, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(edge, 0, 0, cluster + small + small + gap * 2)
+        }
+
+        // Pause and home at the top right, below the cutout.
+        val topEdge = dp(12f) + insetTop
         val topSize = dp(44f)
         pauseBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, top, dp(12f), 0)
-        }
-        craftBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, top, dp(12f) + topSize + dp(8f), 0)
-        }
-        runBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 2, 0)
+            setMargins(0, topEdge, edge, 0)
         }
         homeBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 3, 0)
-        }
-        toolBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 4, 0)
-        }
-        furnaceBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 5, 0)
+            setMargins(0, topEdge, edge + topSize + gap, 0)
         }
 
         hud.post { hud.invalidate() }
@@ -361,17 +403,7 @@ class MainActivity : Activity() {
     }
 
     private fun makeButton(text: String, description: String, onClick: () -> Unit = {}): Button {
-        return Button(this).apply {
-            this.text = text
-            contentDescription = description
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 24f
-            isAllCaps = false
-            stateListAnimator = null
-            minHeight = 0
-            minimumHeight = 0
-            background = rounded(android.graphics.Color.argb(150, 20, 34, 54), 14f,
-                android.graphics.Color.argb(150, 140, 200, 255), 1.5f)
+        return iconButton(text, description, 24f).apply {
             setOnClickListener { onClick() }
         }
     }

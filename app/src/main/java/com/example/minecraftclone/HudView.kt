@@ -1,34 +1,31 @@
 package com.example.minecraftclone
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.view.View
 
+// Heads-up display: hearts at the top left, one chip per fact under them.
 class HudView(context: Context) : View(context) {
-    // Sizes in dp, so the panel looks the same on every screen density.
     private val density = resources.displayMetrics.density
-    private val textSizePx = 16f * density
+    private val textSizePx = 13f * density
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Palette.TEXT
         textSize = textSizePx
-        typeface = android.graphics.Typeface.MONOSPACE
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(140, 15, 25, 40)
-    }
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(120, 100, 180, 255)
+    private val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.CHIP }
+    private val chipStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Palette.STROKE
         style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
+        strokeWidth = 1f * density
     }
-    private val iconPaint = Paint().apply { isFilterBitmap = false }
-    private val iconRect = RectF()
+    private val rect = RectF()
 
     private var playerX = 0f
     private var playerY = 0f
@@ -42,7 +39,6 @@ class HudView(context: Context) : View(context) {
     private var facing = "С"
     private var speed = 0f
     private var targetName = ""
-    private var qualityName = "Среднее"
     private var soundOn = true
     private var day = 1
     private var showHud = true
@@ -57,108 +53,127 @@ class HudView(context: Context) : View(context) {
     private var distance = 0f
     private var health = 20f
     private var toolName = ""
-    private var selectedIcon: Bitmap? = null
+    private var qualityLevel = 1
 
     // Hearts: ten of them, two health points each.
     private val heartPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val heartPath = Path()
 
     override fun onDraw(canvas: Canvas) {
+        val left = 14f * density
+        var y = 12f * density
+
+        // Health is always on screen, even when the info chips are off.
+        y = drawHearts(canvas, left, y) + 8f * density
         if (!showHud) return
-        val left = 12f * density
-        val top = 30f * density
-        val lineHeight = 21f * density
-        // The panel is as wide as the widest line needs.
-        var widest = 0f
-        val lines = buildLines()
-        for (line in lines) widest = maxOf(widest, paint.measureText(line))
-        val iconSize = 34f * density
-        val right = left + widest + 24f * density + (if (selectedIcon != null) iconSize + 8f * density else 0f)
-        val bottom = top + lines.size * lineHeight + 12f * density
 
-        val radius = 10f * density
-        val rect = RectF(left, top, right, bottom)
-        canvas.drawRoundRect(rect, radius, radius, bgPaint)
-        canvas.drawRoundRect(rect, radius, radius, borderPaint)
-
-        var ty = top + 22f * density
-        for (line in lines) {
-            canvas.drawText(line, left + 12f * density, ty, paint)
-            ty += lineHeight
-        }
-
-        drawHearts(canvas)
-
-        // The picture of the block in the hand, on the right side of the panel.
-        selectedIcon?.let { icon ->
-            val ix = right - iconSize - 10f * density
-            val iy = top + 10f * density
-            iconRect.set(ix, iy, ix + iconSize, iy + iconSize)
-            canvas.drawBitmap(icon, null, iconRect, iconPaint)
+        for ((text, dim) in buildChips()) {
+            y = drawChip(canvas, text, left, y, if (dim) Palette.TEXT_DIM else Palette.TEXT) + 5f * density
         }
     }
 
-    // Ten hearts at the top of the screen. A half heart is one point left.
-    private fun drawHearts(canvas: Canvas) {
-        val hearts = 10
-        val w = 18f * density
-        val h = 16f * density
-        val gap = 4f * density
-        val totalW = hearts * w + (hearts - 1) * gap
-        var x = (width - totalW) / 2f
-        val y = 8f * density
-        val full = health / 20f * hearts
+    // One rounded chip with a single line of text. Returns the bottom edge.
+    private fun drawChip(canvas: Canvas, text: String, x: Float, y: Float, color: Int): Float {
+        val padH = 11f * density
+        val padV = 6f * density
+        val fm = textPaint.fontMetrics
+        val w = textPaint.measureText(text) + padH * 2f
+        val h = (fm.descent - fm.ascent) + padV * 2f
+        rect.set(x, y, x + w, y + h)
+        val radius = h / 2f
+        canvas.drawRoundRect(rect, radius, radius, chipPaint)
+        canvas.drawRoundRect(rect, radius, radius, chipStroke)
+        textPaint.color = color
+        canvas.drawText(text, x + padH, y + padV - fm.ascent, textPaint)
+        return y + h
+    }
 
+    // Hearts in one chip, with the exact number at the right.
+    private fun drawHearts(canvas: Canvas, left: Float, top: Float): Float {
+        val hearts = 10
+        val w = 15f * density
+        val h = 13f * density
+        val gap = 3f * density
+        val padH = 11f * density
+        val padV = 6f * density
+        val text = "${health.toInt()} / 20"
+        val textW = textPaint.measureText(text) + 8f * density
+        val totalW = hearts * w + (hearts - 1) * gap + padH * 2f + textW
+        val totalH = h + padV * 2f
+
+        rect.set(left, top, left + totalW, top + totalH)
+        val radius = totalH / 2f
+        canvas.drawRoundRect(rect, radius, radius, chipPaint)
+        canvas.drawRoundRect(rect, radius, radius, chipStroke)
+
+        val y = top + padV
+        var x = left + padH
+        val full = health / 20f * hearts
         for (i in 0 until hearts) {
             val fill = (full - i).coerceIn(0f, 1f)
             heartPath.reset()
-            heartPath.moveTo(x + w / 2f, y + h * 0.98f)
+            heartPath.moveTo(x + w / 2f, y + h)
             heartPath.cubicTo(x - w * 0.1f, y + h * 0.62f,
-                x + w * 0.12f, y + h * 0.02f, x + w / 2f, y + h * 0.32f)
-            heartPath.cubicTo(x + w * 0.88f, y + h * 0.02f,
-                x + w * 1.1f, y + h * 0.62f, x + w / 2f, y + h * 0.98f)
+                x + w * 0.12f, y, x + w / 2f, y + h * 0.3f)
+            heartPath.cubicTo(x + w * 0.88f, y, x + w * 1.1f, y + h * 0.62f, x + w / 2f, y + h)
             heartPath.close()
 
-            // Empty part first, so the shape is always visible.
-            heartPaint.color = Color.argb(190, 46, 14, 20)
+            heartPaint.color = Color.argb(190, 52, 16, 24)
             canvas.drawPath(heartPath, heartPaint)
 
             if (fill >= 0.99f) {
-                heartPaint.color = Color.rgb(232, 56, 64)
+                heartPaint.color = Color.rgb(240, 66, 76)
                 canvas.drawPath(heartPath, heartPaint)
             } else if (fill > 0.01f) {
                 canvas.save()
                 canvas.clipRect(x, y, x + w / 2f, y + h)
-                heartPaint.color = Color.rgb(232, 56, 64)
+                heartPaint.color = Color.rgb(240, 66, 76)
                 canvas.drawPath(heartPath, heartPaint)
                 canvas.restore()
             }
             x += w + gap
         }
+
+        val fm = textPaint.fontMetrics
+        textPaint.color = Palette.TEXT
+        canvas.drawText(text, x + 8f * density, top + padV - fm.ascent, textPaint)
+        return top + totalH
     }
 
-    private fun buildLines(): List<String> {
+    // The info chips, most important first.
+    private fun buildChips(): List<Pair<String, Boolean>> {
         val hour = (time * 24).toInt()
-        val emoji = if (hour in 6..19) "☀" else "☾"
-        val lines = ArrayList<String>(13)
-        if (worldName.isNotEmpty()) lines.add("Мир: %s".format(worldName))
-        if (showCoords) lines.add("XYZ: %.1f, %.1f, %.1f".format(playerX, playerY, playerZ))
-        lines.add("%s %s  %s  день %d".format(emoji, clock, biomeName, day))
-        lines.add("%s  %.1f м/с%s".format(facing, speed, if (underwater) "  🌊" else ""))
-        lines.add("%s x%d".format(blockName, blockCount))
-        if (targetName.isNotEmpty()) lines.add("Цель: %s".format(targetName))
-        if (showFps) lines.add("FPS: %d".format(fps))
-        if (creative) lines.add("Режим: творческий")
-        lines.add("Здоровье: %d/20".format(health.toInt()))
-        if (toolName.isNotEmpty()) lines.add("В руке: %s".format(toolName))
-        lines.add("Пройдено: %d м".format(distance.toInt()))
-        lines.add("Собрано: %d  Сломано: %d".format(placed, broken))
-        lines.add("Графика: %s  Звук: %s".format(qualityName, if (soundOn) "вкл" else "выкл"))
-        if (savedAt > 0L) {
-            val seconds = ((System.currentTimeMillis() - savedAt) / 1000).coerceAtLeast(0)
-            lines.add("Сохранено: %d с назад".format(seconds))
+        val sun = if (hour in 6..19) "☀" else "☾"
+        val chips = ArrayList<Pair<String, Boolean>>(10)
+        chips.add("$sun  $clock   день $day   $biomeName" to false)
+        if (speed > 0.05f || underwater) {
+            chips.add("$facing   ${"%.1f".format(speed)} м/с${if (underwater) "   🌊" else ""}" to false)
+        } else {
+            chips.add("$facing${if (underwater) "   🌊" else ""}" to false)
         }
-        return lines
+        chips.add("$blockName  x$blockCount" to false)
+        if (toolName.isNotEmpty()) chips.add("В руке: $toolName" to false)
+        if (targetName.isNotEmpty()) chips.add("Цель: $targetName" to true)
+        if (showCoords) {
+            chips.add("XYZ  ${"%.1f".format(playerX)}  ${"%.1f".format(playerY)}  ${"%.1f".format(playerZ)}" to true)
+        }
+        if (showFps) chips.add("FPS $fps   ${distance.toInt()} м" to true)
+        if (creative) chips.add("Творческий режим" to true)
+        if (qualityLevel < 2) {
+            chips.add((if (qualityLevel == 0) "Графика: низкая" else "Графика: средняя") to true)
+        }
+        if (worldName.isNotEmpty()) chips.add("Мир: $worldName" to true)
+        if (placed > 0 || broken > 0) {
+            chips.add("Поставил $placed   сломал $broken" to true)
+        }
+        val sound = if (soundOn) "звук вкл" else "звук выкл"
+        chips.add(sound to true)
+        // The save note is short-lived: it only shows right after a save.
+        if (savedAt > 0L) {
+            val seconds = (System.currentTimeMillis() - savedAt) / 1000
+            if (seconds in 0..5) chips.add("💾 сохранено" to true)
+        }
+        return chips
     }
 
     fun update(
@@ -180,11 +195,6 @@ class HudView(context: Context) : View(context) {
         this.facing = facing
         this.speed = speed
         targetName = target
-        qualityName = when (quality) {
-            0 -> "Низкое"
-            1 -> "Среднее"
-            else -> "Высокое"
-        }
         this.soundOn = soundOn
         this.day = day
         this.showHud = showHud
@@ -199,7 +209,7 @@ class HudView(context: Context) : View(context) {
         this.distance = distance
         this.health = health
         toolName = tool
-        selectedIcon = TexturePack.bitmap(context, TexturePack.icon(block))
+        qualityLevel = quality
         invalidate()
     }
 }

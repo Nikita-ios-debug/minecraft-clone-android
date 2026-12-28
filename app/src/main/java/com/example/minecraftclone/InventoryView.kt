@@ -46,43 +46,45 @@ class InventoryView(context: Context) : View(context) {
     private val cols = 9
     private val rows: Int get() = (blockTypes.size + cols - 1) / cols
     private val density = resources.displayMetrics.density
-    private val padding = 5f * density
+    private val padding = 4f * density
+    private val outer = 6f * density
     // Base cell is 34 dp. The real size follows the measured width.
     private val baseCell = 34f * density
     private var cellSize = 0f
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.CARD }
+    private val bgStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Palette.STROKE
         style = Paint.Style.STROKE
-        strokeWidth = 3f * density
+        strokeWidth = 1.5f * density
     }
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(170, 10, 20, 35)
-    }
-    private val borderSubtle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(90, 160, 210, 255)
+    private val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.CHIP }
+    private val selectedBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF24405F.toInt() }
+    private val selectedStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Palette.ACCENT
         style = Paint.Style.STROKE
-        strokeWidth = 1f * density
+        strokeWidth = 2.5f * density
     }
     // Block pictures: the same PNG files the world uses.
     private val iconPaint = Paint().apply { isFilterBitmap = false }
     private val iconRect = RectF()
     // One dark layer for the cells with no blocks left. Reused every frame.
-    private val emptyPaint = Paint().apply { color = Color.argb(120, 0, 0, 0) }
+    private val emptyPaint = Paint().apply { color = Color.argb(130, 0, 0, 0) }
     // Pictures are loaded once, not on every frame.
     private val icons = arrayOfNulls<Bitmap>(blockTypes.size)
 
     private val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 11f * density
+        color = Palette.TEXT
+        textSize = 10f * density
         isFakeBoldText = true
-        setShadowLayer(2f, 1f, 1f, Color.BLACK)
     }
+    private val countBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC000000.toInt() }
+    private val countRect = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val desireW = (cols * (baseCell + padding) + padding).toInt()
-        val desireH = (rows * (baseCell + padding) + padding).toInt()
+        val desireW = (cols * (baseCell + padding) + padding + outer * 2).toInt()
+        val desireH = (rows * (baseCell + padding) + padding + outer * 2).toInt()
         setMeasuredDimension(
             View.resolveSize(desireW, widthMeasureSpec),
             View.resolveSize(desireH, heightMeasureSpec)
@@ -91,41 +93,62 @@ class InventoryView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        cellSize = ((w - padding * (cols + 1)) / cols).coerceAtLeast(1f)
+        cellSize = ((w - padding * (cols + 1) - outer * 2) / cols).coerceAtLeast(1f)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val radius = 10f * density
         val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        val radius = 14f * density
         canvas.drawRoundRect(rect, radius, radius, bgPaint)
-        canvas.drawRoundRect(rect, radius, radius, borderSubtle)
+        canvas.drawRoundRect(rect, radius, radius, bgStroke)
 
         for ((i, type) in blockTypes.withIndex()) {
             val col = i % cols
             val row = i / cols
-            val x = padding + col * (cellSize + padding)
-            val y = padding + row * (cellSize + padding)
+            val x = outer + padding + col * (cellSize + padding)
+            val y = outer + padding + row * (cellSize + padding)
+            val cell = RectF(x, y, x + cellSize, y + cellSize)
+            val isSelected = i == selectedIndex
+            val count = countProvider?.invoke(type) ?: 0
+
+            canvas.drawRoundRect(cell, 7f * density, 7f * density,
+                if (isSelected) selectedBg else cellPaint)
+
             val icon = iconFor(i, type)
             if (icon != null) {
-                iconRect.set(x, y, x + cellSize, y + cellSize)
+                iconRect.set(cell)
+                iconRect.inset(cellSize * 0.1f, cellSize * 0.1f)
                 canvas.drawBitmap(icon, null, iconRect, iconPaint)
             } else {
                 fillPaint.color = type.baseColor()
-                canvas.drawRoundRect(x, y, x + cellSize, y + cellSize, 6f, 6f, fillPaint)
+                iconRect.set(cell)
+                iconRect.inset(cellSize * 0.15f, cellSize * 0.15f)
+                canvas.drawRoundRect(iconRect, 5f, 5f, fillPaint)
             }
 
-            val count = countProvider?.invoke(type) ?: 0
-            if (count > 0) {
-                val text = if (count > 999) "999+" else count.toString()
-                canvas.drawText(text, x + cellSize - countPaint.measureText(text) - 2f,
-                    y + cellSize - 3f, countPaint)
+            if (count <= 0) {
+                canvas.save()
+                val path = android.graphics.Path().apply {
+                    addRoundRect(cell, 7f * density, 7f * density, android.graphics.Path.Direction.CW)
+                }
+                canvas.clipPath(path)
+                canvas.drawRect(cell, emptyPaint)
+                canvas.restore()
             } else {
-                canvas.drawRect(x, y, x + cellSize, y + cellSize, emptyPaint)
+                val text = if (count > 999) "999+" else count.toString()
+                val tw = countPaint.measureText(text)
+                countRect.set(cell.right - tw - 8f * density, cell.bottom - 14f * density,
+                    cell.right, cell.bottom)
+                canvas.drawRoundRect(countRect, 6f * density, 6f * density, countBg)
+                canvas.drawText(text, countRect.left + 4f * density,
+                    countRect.bottom - 3.5f * density, countPaint)
             }
 
-            val isSelected = i == selectedIndex
-            canvas.drawRoundRect(x, y, x + cellSize, y + cellSize, 6f, 6f,
-                if (isSelected) borderPaint else borderSubtle)
+            if (isSelected) {
+                iconRect.set(cell)
+                iconRect.inset(1f * density, 1f * density)
+                canvas.drawRoundRect(iconRect, 7f * density, 7f * density, selectedStroke)
+            }
         }
     }
 
@@ -138,8 +161,8 @@ class InventoryView(context: Context) : View(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
-            val col = ((event.x - padding) / (cellSize + padding)).toInt()
-            val row = ((event.y - padding) / (cellSize + padding)).toInt()
+            val col = ((event.x - outer - padding) / (cellSize + padding)).toInt()
+            val row = ((event.y - outer - padding) / (cellSize + padding)).toInt()
             if (col in 0 until cols && row in 0 until rows) {
                 val i = row * cols + col
                 if (i in blockTypes.indices) {

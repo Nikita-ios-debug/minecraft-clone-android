@@ -18,7 +18,7 @@ object ToolsDialog {
     ) {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(activity.dp(16f), activity.dp(12f), activity.dp(16f), activity.dp(8f))
+            setPadding(0, activity.dp(4f), 0, activity.dp(4f))
         }
 
         // Ingots and other plain material, one short line.
@@ -26,7 +26,7 @@ object ToolsDialog {
         if (materials.isNotEmpty()) {
             root.addView(TextView(activity).apply {
                 text = materials.joinToString("   ") { "${it.displayName} x${count(it)}" }
-                setTextColor(Color.parseColor("#8FA6C8"))
+                setTextColor(Palette.TEXT_DIM)
                 textSize = 13f
                 setPadding(0, 0, 0, activity.dp(8f))
             })
@@ -45,8 +45,9 @@ object ToolsDialog {
             val points = durability(type)
             val mark = if (type == held) "   ✔ в руке" else ""
             val row = activity.panelButton(
-                "${type.icon} ${type.displayName}   $points/${type.durability}   x$have$mark",
-                textSizeSp = 15f)
+                "${type.icon} ${type.displayName}\nпрочность $points/${type.durability}   x$have$mark",
+                if (type == held) Palette.ACCENT else Palette.BLUE, 14f)
+            row.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
             row.setOnClickListener {
                 SoundManager.playClick()
                 // A second tap puts the tool away.
@@ -68,7 +69,7 @@ object ToolsDialog {
         }
 
         if (held != null) {
-            val away = activity.panelButton("Убрать инструмент", Color.rgb(70, 40, 40), 14f)
+            val away = activity.panelButton("Убрать инструмент", Palette.DANGER, 14f)
             away.setOnClickListener {
                 SoundManager.playClick()
                 onPick(null)
@@ -77,7 +78,7 @@ object ToolsDialog {
             root.addView(away)
         }
 
-        dialog = AlertDialog.Builder(activity)
+        dialog = activity.dialogBuilder()
             .setTitle("🛠 Инструменты")
             .setView(root)
             .setPositiveButton("Закрыть", null)
