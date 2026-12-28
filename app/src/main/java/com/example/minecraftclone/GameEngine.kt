@@ -25,6 +25,8 @@ class GameEngine(
     lateinit var generator: WorldGenerator
     var player: Player = Player()
     lateinit var dayNight: DayNightCycle
+    // Rain timer. Nothing about it is saved: every start begins dry.
+    private val weather = Weather()
     var seed: Int = startSeed
 
     @Volatile
@@ -570,9 +572,12 @@ class GameEngine(
             }
 
             val day = dayNight.dayFactor()
-            skyColor[0] = 0.05f + 0.50f * day
-            skyColor[1] = 0.07f + 0.68f * day
-            skyColor[2] = 0.15f + 0.85f * day
+            // Rain makes the sky darker and the light softer.
+            val rain = weather.strength
+            val skyDark = 1f - 0.45f * rain
+            skyColor[0] = (0.05f + 0.50f * day) * skyDark
+            skyColor[1] = (0.07f + 0.68f * day) * skyDark
+            skyColor[2] = (0.15f + 0.85f * day) * skyDark
             if (program == 0) return
 
             player.eyeInto(eyeBuf)
@@ -592,7 +597,7 @@ class GameEngine(
 
             GLES30.glUniform3f(uLightDir, sunDirBuf[0], sunDirBuf[1], sunDirBuf[2])
             GLES30.glUniform3f(uLightColor, sunColorBuf[0], sunColorBuf[1], sunColorBuf[2])
-            GLES30.glUniform1f(uAmbient, 0.22f + day * 0.33f)
+            GLES30.glUniform1f(uAmbient, (0.22f + day * 0.33f) * (1f - 0.25f * rain))
             uploadTorches(eyeBuf[0], eyeBuf[1], eyeBuf[2])
             // The torch light is soft by day and bright at night.
             GLES30.glUniform1f(uTorchPower, 1.15f - day * 0.55f)
@@ -708,11 +713,12 @@ class GameEngine(
         val tool = heldTool?.let {
             "${it.icon} ${it.displayName}  ${itemDurability.get(it.id)}/${it.durability}"
         } ?: ""
+        val rain = weather.strength
         surfaceView.post {
             hud.update(px, py, pz, time, clock, biome, selected, fps, count,
                 facing, speed, target, quality, soundOn, day, hudOn, fpsOn,
                 world, underwater, savedAt, coordsOn, creativeOn, placed, broken, distance, hp,
-                tool)
+                tool, rain)
         }
     }
 
@@ -806,6 +812,7 @@ class GameEngine(
     }
 
     private fun update(dt: Float) {
+        weather.update(dt)
         val wasX = player.x
         val wasZ = player.z
         val jx = joystick.vector[0]

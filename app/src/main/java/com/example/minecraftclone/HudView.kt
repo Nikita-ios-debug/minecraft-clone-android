@@ -54,6 +54,14 @@ class HudView(context: Context) : View(context) {
     private var health = 20f
     private var toolName = ""
     private var qualityLevel = 1
+    // How heavy the rain is: 0 = dry, 1 = heavy.
+    private var rain = 0f
+    private val rainStart = System.currentTimeMillis()
+    private val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(110, 200, 225, 255)
+        strokeWidth = 1.6f * density
+        strokeCap = Paint.Cap.ROUND
+    }
 
     // Hearts: ten of them, two health points each.
     private val heartPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -65,11 +73,37 @@ class HudView(context: Context) : View(context) {
 
         // Health is always on screen, even when the info chips are off.
         y = drawHearts(canvas, left, y) + 8f * density
-        if (!showHud) return
-
-        for ((text, dim) in buildChips()) {
-            y = drawChip(canvas, text, left, y, if (dim) Palette.TEXT_DIM else Palette.TEXT) + 5f * density
+        if (showHud) {
+            for ((text, dim) in buildChips()) {
+                y = drawChip(canvas, text, left, y, if (dim) Palette.TEXT_DIM else Palette.TEXT) + 5f * density
+            }
         }
+        // Rain covers the whole screen, also when the info chips are off.
+        drawRain(canvas)
+    }
+
+    // Slanted drops that fall down the screen while it rains.
+    private fun drawRain(canvas: Canvas) {
+        if (rain <= 0.01f || width == 0 || height == 0) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val t = (System.currentTimeMillis() - rainStart) / 1000f
+        val count = (150 * rain).toInt()
+        val len = 36f * density
+        val slant = 11f * density
+        rainPaint.color = Color.argb((70 + 70 * rain).toInt(), 200, 225, 255)
+        for (i in 0 until count) {
+            var s = i * 1103515245 + 12345
+            s = s xor (s ushr 13)
+            val rx = ((s ushr 8) and 0xFFFF) / 65535f
+            val ry = ((s ushr 20) and 0xFFF) / 4095f
+            val speed = 900f + 500f * ((s and 0xFF) / 255f)
+            val x = (rx * (w + slant) + t * 120f) % (w + slant)
+            val y = (ry * (h + len) + t * speed) % (h + len) - len
+            canvas.drawLine(x, y, x - slant, y + len, rainPaint)
+        }
+        // The info chips come twice a second: keep the drops moving in between.
+        postInvalidateDelayed(33)
     }
 
     // One rounded chip with a single line of text. Returns the bottom edge.
@@ -166,6 +200,7 @@ class HudView(context: Context) : View(context) {
         if (placed > 0 || broken > 0) {
             chips.add("Поставил $placed   сломал $broken" to true)
         }
+        if (rain > 0.05f) chips.add("🌧  дождь" to true)
         val sound = if (soundOn) "звук вкл" else "звук выкл"
         chips.add(sound to true)
         // The save note is short-lived: it only shows right after a save.
@@ -183,7 +218,7 @@ class HudView(context: Context) : View(context) {
         showHud: Boolean, showFps: Boolean, worldName: String, underwater: Boolean,
         savedAt: Long, showCoords: Boolean, creative: Boolean,
         placed: Int, broken: Int, distance: Float, health: Float,
-        tool: String = ""
+        tool: String = "", rain: Float = 0f
     ) {
         playerX = px; playerY = py; playerZ = pz
         this.time = time
@@ -210,6 +245,7 @@ class HudView(context: Context) : View(context) {
         this.health = health
         toolName = tool
         qualityLevel = quality
+        this.rain = rain.coerceIn(0f, 1f)
         invalidate()
     }
 }
