@@ -122,6 +122,20 @@ class GameEngine(
     // The chunk under the player gets its mesh on the first frame after the load.
     private var spawnMeshReady = false
     private var updateErrorLogged = false
+    // Frames painted so far. Zero after six seconds means the GL context failed.
+    @Volatile
+    var framesDrawn = 0
+        private set
+    // Block picked in the save. The UI thread applies it: a View must not be
+    // changed from the load thread.
+    @Volatile
+    private var savedSelected = -1
+
+    fun takeSavedSelected(): Int {
+        val value = savedSelected
+        savedSelected = -1
+        return value
+    }
 
     private val loadedChunks = HashMap<ChunkKey, List<ChunkRenderer.MeshData>>()
     private val buildQueue = ArrayDeque<ChunkKey>()
@@ -354,8 +368,7 @@ class GameEngine(
             savedHealth = save.health
             player.yaw = save.yaw
             player.pitch = save.pitch
-            val idx = inventory.blockTypes.indexOf(save.selected)
-            if (idx >= 0) inventory.selectedIndex = idx
+            savedSelected = inventory.blockTypes.indexOf(save.selected)
             // Do not write these blocks now: chunk generation would overwrite them.
             // They stay pending and are applied after their chunk is generated.
             for ((pos, type, _) in save.modified) {
@@ -522,6 +535,7 @@ class GameEngine(
         GLES30.glClearColor(0.05f + 0.50f * skyDay, 0.07f + 0.68f * skyDay,
             0.15f + 0.85f * skyDay, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        framesDrawn++
         try {
             if (!ready) return
             val now = System.currentTimeMillis()

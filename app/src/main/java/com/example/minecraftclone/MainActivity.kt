@@ -1,6 +1,8 @@
 package com.example.minecraftclone
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -48,6 +50,20 @@ class MainActivity : Activity() {
 
         applyImmersive()
         CrashLog.install(this)
+
+        // The game needs OpenGL ES 3.0. On an older phone say so instead of
+        // showing a black screen: the GL context cannot be created there.
+        if (!supportsOpenGl3()) {
+            val message = TextView(this).apply {
+                text = "Телефон не поддерживает OpenGL ES 3.0.\nИгре нужна эта версия графики."
+                textSize = 18f
+                gravity = Gravity.CENTER
+                setTextColor(Palette.TEXT)
+                setBackgroundColor(Palette.DEEP)
+            }
+            setContentView(message)
+            return
+        }
         SoundManager.init(this)
 
         val world = WorldStore.current(this)
@@ -55,10 +71,9 @@ class MainActivity : Activity() {
 
         root = FrameLayout(this)
 
+        // The context version, the EGL config and preserveEGLContextOnPause are
+        // set inside GameSurfaceView, before setRenderer starts the GL thread.
         surfaceView = GameSurfaceView(this)
-        surfaceView.setEGLContextClientVersion(3)
-        surfaceView.preserveEGLContextOnPause = true
-        surfaceView.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         root.addView(surfaceView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
@@ -213,10 +228,35 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 surfaceView.onResume()
+                // The save names the selected block. A View must be changed on
+                // the UI thread, not on the load thread.
+                val savedSelected = engine.takeSavedSelected()
+                if (savedSelected >= 0) inventory.selectedIndex = savedSelected
                 if (engine.isReady) loadingView.visibility = ViewGroup.GONE
                 else loadingView.text = "Мир не загрузился\n${error ?: "неизвестная ошибка"}"
             }
         }.start()
+
+        // No frame in six seconds: the GL context did not start. Tell the player
+        // instead of leaving a black screen.
+        root.postDelayed({
+            if (engine.framesDrawn == 0 && !isFinishing) {
+                loadingView.visibility = ViewGroup.VISIBLE
+                loadingView.text = "OpenGL не запустился\nТелефону нужна поддержка OpenGL ES 3.0"
+            }
+        }, 6000)
+    }
+
+    // OpenGL ES 3.0: 0x30000. Old phones report 0x20000 or less.
+    private fun supportsOpenGl3(): Boolean {
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val version = am.deviceConfigurationInfo.reqGlEsVersion
+            // 0 means "unknown": let the game try instead of blocking it.
+            version == 0 || version >= 0x30000
+        } catch (_: Exception) {
+            true
+        }
     }
 
     // Read the size of the cutout and the system bars on every Android version.
