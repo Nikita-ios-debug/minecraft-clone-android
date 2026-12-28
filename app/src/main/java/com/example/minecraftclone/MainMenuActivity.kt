@@ -5,24 +5,21 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 
 class MainMenuActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setupEdgeToEdge()
+        applyImmersive()
         setContentView(R.layout.activity_menu)
 
         val root = findViewById<FrameLayout>(R.id.menuRoot)
@@ -40,45 +37,128 @@ class MainMenuActivity : Activity() {
         val btnPlay = findViewById<Button>(R.id.btnPlay)
         val btnWorlds = findViewById<Button>(R.id.btnWorlds)
         val btnSettings = findViewById<Button>(R.id.btnSettings)
+        val btnAbout = findViewById<Button>(R.id.btnAbout)
         val btnQuit = findViewById<Button>(R.id.btnQuit)
         val versionText = findViewById<TextView>(R.id.versionText)
         versionText.text = getString(R.string.menu_version)
+        // The play button shows which world will open.
+        val current = WorldStore.current(this)
+        btnPlay.text = "▶  Играть — ${current.name}"
 
         btnPlay.setOnClickListener {
+            SoundManager.playClick()
             WorldStore.current(this)
             startActivity(Intent(this, MainActivity::class.java))
         }
 
-        btnWorlds.setOnClickListener { showWorlds() }
-        btnSettings.setOnClickListener { SettingsDialog.show(this) }
+        btnWorlds.setOnClickListener {
+            SoundManager.playClick()
+            showWorlds()
+        }
+        btnSettings.setOnClickListener {
+            SoundManager.playClick()
+            SettingsDialog.show(this)
+        }
+        btnAbout.setOnClickListener {
+            SoundManager.playClick()
+            showAbout()
+        }
         btnQuit.setOnClickListener { finishAffinity() }
     }
 
+    // World list with tap to play, long press to rename or delete.
     private fun showWorlds() {
-        val worlds = WorldStore.list(this)
-        val names = worlds.map { it.name }.toTypedArray()
         val currentId = WorldStore.current(this).id
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(12f), dp(20f), dp(8f))
+        }
+        val scroll = ScrollView(this).apply { addView(panel) }
 
-        val builder = AlertDialog.Builder(this)
-            .setTitle("🌍 Миры")
-            .setItems(names) { _, index ->
-                val world = worlds[index]
-                Settings.setWorldId(this, world.id)
-                startActivity(Intent(this, MainActivity::class.java))
+        fun refresh() {
+            panel.removeAllViews()
+            val list = WorldStore.list(this)
+            if (list.isEmpty()) {
+                panel.addView(TextView(this).apply {
+                    text = "Миров пока нет. Нажми «＋ Новый мир»."
+                    setTextColor(Color.WHITE)
+                    textSize = 15f
+                })
             }
+            for (world in list) {
+                val mark = if (world.id == currentId) "▶ " else ""
+                val edits = SaveManager.editCount(this, world.id)
+                val button = panelButton("$mark${world.name}  (сид ${world.seed}, правок: $edits)", textSizeSp = 15f)
+                button.setOnClickListener {
+                    SoundManager.playClick()
+                    Settings.setWorldId(this, world.id)
+                    startActivity(Intent(this, MainActivity::class.java))
+                }
+                button.setOnLongClickListener {
+                    worldActions(world) { refresh() }
+                    true
+                }
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                params.bottomMargin = dp(8f)
+                panel.addView(button, params)
+            }
+        }
+        refresh()
+
+        AlertDialog.Builder(this)
+            .setTitle("🌍 Миры")
+            .setView(scroll)
             .setPositiveButton("＋ Новый мир") { _, _ -> createWorld() }
             .setNeutralButton("Сброс мира") { _, _ -> resetWorld() }
             .setNegativeButton("Закрыть", null)
+            .show()
+    }
 
-        if (names.isEmpty()) {
-            builder.setMessage("Миров пока нет. Нажми «＋ Новый мир».")
+    // Rename or delete one world.
+    private fun worldActions(world: WorldInfo, onDone: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(world.name)
+            .setItems(arrayOf("✏ Переименовать", "🗑 Удалить мир")) { _, which ->
+                if (which == 0) renameWorld(world, onDone) else deleteWorld(world, onDone)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun renameWorld(world: WorldInfo, onDone: () -> Unit) {
+        val input = EditText(this).apply {
+            hint = "Название мира"
+            setText(world.name)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine()
         }
-        builder.show()
-        if (names.isNotEmpty()) {
-            // Tell the player which world the game will open.
-            val current = worlds.firstOrNull { it.id == currentId }
-            if (current != null) Toast.makeText(this, "Текущий мир: ${current.name}", Toast.LENGTH_SHORT).show()
-        }
+        val box = FrameLayout(this).apply { setPadding(dp(20f), dp(8f), dp(20f), dp(4f)) }
+        box.addView(input, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        AlertDialog.Builder(this)
+            .setTitle("Переименовать мир")
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ ->
+                WorldStore.rename(this, world.id, input.text.toString().trim())
+                onDone()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun deleteWorld(world: WorldInfo, onDone: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle("Удалить мир")
+            .setMessage("Удалить мир «${world.name}» вместе с постройками? Это нельзя отменить.")
+            .setPositiveButton("Удалить") { _, _ ->
+                WorldStore.delete(this, world.id)
+                toast("Мир удалён")
+                onDone()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun createWorld() {
@@ -87,16 +167,27 @@ class MainMenuActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine()
         }
-        val box = FrameLayout(this).apply { setPadding(dp(20f), dp(8f), dp(20f), dp(4f)) }
-        box.addView(input, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        val seedInput = EditText(this).apply {
+            hint = "Сид (необязательно, число)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+            setSingleLine()
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), dp(4f))
+        }
+        box.addView(input, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        box.addView(seedInput, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         AlertDialog.Builder(this)
             .setTitle("Новый мир")
             .setView(box)
             .setPositiveButton("Создать") { _, _ ->
                 val name = input.text.toString().trim()
-                val world = WorldStore.create(this, name.ifBlank { "Мир ${WorldStore.list(this).size + 1}" })
+                val seed = seedInput.text.toString().trim().toIntOrNull()
+                val world = WorldStore.create(this, name.ifBlank { "Мир ${WorldStore.count(this) + 1}" }, seed)
                 Settings.setWorldId(this, world.id)
                 startActivity(Intent(this, MainActivity::class.java))
             }
@@ -111,37 +202,61 @@ class MainMenuActivity : Activity() {
             .setMessage("Удалить постройки в мире «${world.name}»? Мир будет сгенерирован заново.")
             .setPositiveButton("Сбросить") { _, _ ->
                 SaveManager.clear(this, world.id)
-                Toast.makeText(this, "Мир сброшен", Toast.LENGTH_SHORT).show()
+                toast("Мир сброшен")
             }
             .setNegativeButton("Отмена", null)
             .show()
     }
 
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+    private fun showAbout() {
+        val worlds = WorldStore.count(this)
+        val text = TextView(this).apply {
+            setPadding(dp(20f), dp(12f), dp(20f), dp(8f))
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setLineSpacing(dp(3f).toFloat(), 1f)
+            this.text = """
+                BlockCraft — воксельная песочница на Kotlin и OpenGL ES.
 
-    private fun setupEdgeToEdge() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                )
+                ${getString(R.string.menu_version)}
+                Миров на устройстве: $worlds
+
+                Свои текстуры блоков, звуки, крафт, животные,
+                смена дня и ночи, сохранение миров.
+
+                Автор: Nikita-ios-debug
+            """.trimIndent()
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        AlertDialog.Builder(this)
+            .setTitle("ℹ Об игре")
+            .setView(text)
+            .setPositiveButton("Закрыть", null)
+            .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The player can pick another world in the list: keep the play button right.
+        val current = WorldStore.current(this)
+        findViewById<Button>(R.id.btnPlay).text = "▶  Играть — ${current.name}"
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) setupEdgeToEdge()
+        if (hasFocus) applyImmersive()
+    }
+
+    // Back once shows a hint, back twice in two seconds leaves the game.
+    private var lastBack = 0L
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val now = System.currentTimeMillis()
+        if (now - lastBack < 2000) {
+            finishAffinity()
+        } else {
+            lastBack = now
+            toast("Нажми «Назад» ещё раз, чтобы выйти")
+        }
     }
 }

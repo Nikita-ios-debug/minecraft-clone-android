@@ -6,46 +6,108 @@ import android.content.Context
 object Settings {
     private const val PREFS = "settings"
 
-    // Quality: 0 = low, 1 = medium, 2 = high.
-    fun quality(context: Context): Int =
+    private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt("quality", 1).coerceIn(0, 2)
+
+    // Quality: 0 = low, 1 = medium, 2 = high.
+    fun quality(context: Context): Int = prefs(context).getInt("quality", 1).coerceIn(0, 2)
 
     // False on the first start, before the player or the game picked a level.
-    fun hasQuality(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("quality")
+    fun hasQuality(context: Context): Boolean = prefs(context).contains("quality")
 
     fun setQuality(context: Context, level: Int) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putInt("quality", level.coerceIn(0, 2)).apply()
+        prefs(context).edit().putInt("quality", level.coerceIn(0, 2)).apply()
     }
 
     // Look sensitivity: 0.3 (slow) .. 3.0 (fast).
     fun sensitivity(context: Context): Float =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getFloat("sens", 1f).coerceIn(0.3f, 3f)
+        prefs(context).getFloat("sens", 1f).coerceIn(0.3f, 3f)
 
     fun setSensitivity(context: Context, value: Float) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putFloat("sens", value.coerceIn(0.3f, 3f)).apply()
+        prefs(context).edit().putFloat("sens", value.coerceIn(0.3f, 3f)).apply()
     }
 
-    fun sound(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean("sound", true)
+    fun sound(context: Context): Boolean = prefs(context).getBoolean("sound", true)
 
     fun setSound(context: Context, on: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean("sound", on).apply()
+        prefs(context).edit().putBoolean("sound", on).apply()
+    }
+
+    // Volume of the sound effects: 0 (off) .. 1 (loud).
+    fun volume(context: Context): Float = prefs(context).getFloat("volume", 0.8f).coerceIn(0f, 1f)
+
+    fun setVolume(context: Context, value: Float) {
+        prefs(context).edit().putFloat("volume", value.coerceIn(0f, 1f)).apply()
+    }
+
+    // Field of view in degrees: 60 (narrow) .. 100 (wide).
+    fun fov(context: Context): Float = prefs(context).getFloat("fov", 75f).coerceIn(60f, 100f)
+
+    fun setFov(context: Context, value: Float) {
+        prefs(context).edit().putFloat("fov", value.coerceIn(60f, 100f)).apply()
+    }
+
+    // Invert the up and down look.
+    fun invertY(context: Context): Boolean = prefs(context).getBoolean("invert_y", false)
+
+    fun setInvertY(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("invert_y", on).apply()
+    }
+
+    // Show the information panel.
+    fun showHud(context: Context): Boolean = prefs(context).getBoolean("show_hud", true)
+
+    fun setShowHud(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("show_hud", on).apply()
+    }
+
+    // Show the frame rate line in the panel.
+    fun showFps(context: Context): Boolean = prefs(context).getBoolean("show_fps", true)
+
+    fun setShowFps(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("show_fps", on).apply()
+    }
+
+    // Length of one full day and night, in minutes: 2 .. 20.
+    fun dayMinutes(context: Context): Float =
+        prefs(context).getFloat("day_minutes", 4f).coerceIn(2f, 20f)
+
+    fun setDayMinutes(context: Context, value: Float) {
+        prefs(context).edit().putFloat("day_minutes", value.coerceIn(2f, 20f)).apply()
+    }
+
+    // Creative mode: the block supply does not go down and nothing is used up.
+    fun creative(context: Context): Boolean = prefs(context).getBoolean("creative", false)
+
+    fun setCreative(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("creative", on).apply()
+    }
+
+    // Save the world every 30 seconds.
+    fun autoSave(context: Context): Boolean = prefs(context).getBoolean("auto_save", true)
+
+    fun setAutoSave(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("auto_save", on).apply()
+    }
+
+    // Show the coordinates line in the information panel.
+    fun showCoords(context: Context): Boolean = prefs(context).getBoolean("show_coords", true)
+
+    fun setShowCoords(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("show_coords", on).apply()
     }
 
     // Id of the world the game opens.
-    fun worldId(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("world_id", "") ?: ""
+    fun worldId(context: Context): String = prefs(context).getString("world_id", "") ?: ""
 
     fun setWorldId(context: Context, id: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString("world_id", id).apply()
+        prefs(context).edit().putString("world_id", id).apply()
+    }
+
+    // Back to the first start values. The world choice stays.
+    fun reset(context: Context) {
+        val world = worldId(context)
+        prefs(context).edit().clear().apply()
+        if (world.isNotEmpty()) setWorldId(context, world)
     }
 }

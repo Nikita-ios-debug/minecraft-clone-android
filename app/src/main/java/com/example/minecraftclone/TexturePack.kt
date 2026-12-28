@@ -35,8 +35,22 @@ object TexturePack {
             BlockType.SNOW -> "snow"
             BlockType.BEDROCK -> "bedrock"
             BlockType.TALL_GRASS -> "tall_grass"
+            BlockType.COBBLESTONE -> "cobblestone"
+            BlockType.FLOWER -> "flower"
+            BlockType.CACTUS -> "cactus"
+            BlockType.GRAVEL -> "gravel"
+            BlockType.CLAY -> "clay"
+            BlockType.ICE -> "ice"
+            BlockType.OBSIDIAN -> "obsidian"
+            BlockType.MOSS_STONE -> "moss_stone"
         }
     }
+
+    // The name of a type and face never changes: remember it once.
+    private val nameCache = HashMap<Int, String>()
+
+    fun cachedName(type: BlockType, face: Int): String =
+        nameCache.getOrPut(type.id * 8 + face) { name(type, face) }
 
     // The inventory shows the side face: it says what the block is.
     fun icon(type: BlockType): String = name(type, 0)

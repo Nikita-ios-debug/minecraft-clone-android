@@ -8,13 +8,16 @@ object SaveManager {
     private const val KEY_DATA = "save_data"
     // A save that cannot be read is kept here instead of being lost for good.
     private const val KEY_BROKEN = "save_data_broken"
+    // Format number of the save file. Older saves have no field and still load.
+    private const val SAVE_VERSION = 2
 
     private fun prefs(context: Context, worldId: String) =
         context.getSharedPreferences(WorldStore.prefsName(worldId), Context.MODE_PRIVATE)
 
     fun save(
         context: Context, worldId: String, world: World, player: Player,
-        selected: BlockType, seed: Int, blockCounts: IntArray = IntArray(0)
+        selected: BlockType, seed: Int, blockCounts: IntArray = IntArray(0),
+        day: Int = 1, placed: Int = 0, broken: Int = 0, distance: Float = 0f
     ) {
         val prefs = prefs(context, worldId)
         val root = JSONObject()
@@ -33,11 +36,20 @@ object SaveManager {
         root.put("pitch", player.pitch.toDouble())
         root.put("sel", selected.id)
         root.put("seed", seed)
+        // Day counter and the player statistics. Older saves have no such fields.
+        root.put("day", day)
+        root.put("placed", placed)
+        root.put("broken", broken)
+        root.put("dist", distance.toDouble())
+        root.put("ver", SAVE_VERSION)
+        root.put("time", System.currentTimeMillis())
         // Block supply of the inventory. Without it every block count resets on start.
         val inv = JSONArray()
         for (c in blockCounts) inv.put(c)
         root.put("inv", inv)
-        prefs.edit().putString(KEY_DATA, root.toString()).apply()
+        // commit, not apply: the save runs on a worker thread and must be on disk
+        // before the process can be killed.
+        prefs.edit().putString(KEY_DATA, root.toString()).commit()
     }
 
     fun hasSave(context: Context, worldId: String): Boolean =
@@ -50,18 +62,38 @@ object SaveManager {
         val data = legacy.getString(KEY_DATA, null) ?: return
         val target = prefs(context, worldId)
         if (target.contains(KEY_DATA)) return
-        target.edit().putString(KEY_DATA, data).apply()
+        target.edit().putString(KEY_DATA, data).commit()
     }
 
     fun delete(context: Context, worldId: String) {
-        prefs(context, worldId).edit().clear().apply()
+        prefs(context, worldId).edit().clear().commit()
     }
 
     fun clear(context: Context, worldId: String) {
         val prefs = prefs(context, worldId)
         val broken = prefs.getString(KEY_BROKEN, null)
-        prefs.edit().clear().apply()
-        if (broken != null) prefs.edit().putString(KEY_BROKEN, broken).apply()
+        prefs.edit().clear().commit()
+        if (broken != null) prefs.edit().putString(KEY_BROKEN, broken).commit()
+    }
+
+    // Time of the last save in milliseconds, or 0 when there is no save.
+    fun lastSaveTime(context: Context, worldId: String): Long {
+        val s = prefs(context, worldId).getString(KEY_DATA, null) ?: return 0L
+        return try {
+            JSONObject(s).optLong("time", 0L)
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    // Number of player edits in the save file.
+    fun editCount(context: Context, worldId: String): Int {
+        val s = prefs(context, worldId).getString(KEY_DATA, null) ?: return 0
+        return try {
+            JSONObject(s).optJSONArray("mods")?.length() ?: 0
+        } catch (_: Exception) {
+            0
+        }
     }
 
     data class SaveData(
@@ -69,7 +101,8 @@ object SaveManager {
         val px: Float, val py: Float, val pz: Float,
         val yaw: Float, val pitch: Float,
         val selected: BlockType, val seed: Int,
-        val blockCounts: IntArray
+        val blockCounts: IntArray,
+        val day: Int = 1, val placed: Int = 0, val broken: Int = 0, val distance: Float = 0f
     )
 
     fun load(context: Context, worldId: String): SaveData? {
@@ -98,7 +131,11 @@ object SaveManager {
                 root.optDouble("pitch", 0.0).toFloat(),
                 BlockType.fromId(root.optInt("sel", 1)),
                 root.optInt("seed", 0),
-                counts
+                counts,
+                root.optInt("day", 1),
+                root.optInt("placed", 0),
+                root.optInt("broken", 0),
+                root.optDouble("dist", 0.0).toFloat()
             )
         } catch (e: Exception) {
             // Keep the unreadable data: the next save would overwrite it.

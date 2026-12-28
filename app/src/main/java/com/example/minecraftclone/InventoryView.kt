@@ -1,6 +1,7 @@
 package com.example.minecraftclone
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,15 +11,20 @@ import android.view.View
 
 class InventoryView(context: Context) : View(context) {
     val blockTypes = listOf(
-        BlockType.GRASS, BlockType.DIRT, BlockType.STONE, BlockType.WOOD,
-        BlockType.LEAVES, BlockType.SAND, BlockType.BRICK, BlockType.GLASS,
-        BlockType.SNOW, BlockType.COAL, BlockType.IRON, BlockType.GOLD,
-        BlockType.DIAMOND, BlockType.SANDSTONE, BlockType.TALL_GRASS,
-        BlockType.PLANKS, BlockType.WATER
+        BlockType.GRASS, BlockType.DIRT, BlockType.STONE, BlockType.COBBLESTONE,
+        BlockType.WOOD, BlockType.PLANKS, BlockType.LEAVES, BlockType.SAND,
+        BlockType.SANDSTONE, BlockType.BRICK, BlockType.GLASS, BlockType.SNOW,
+        BlockType.COAL, BlockType.IRON, BlockType.GOLD, BlockType.DIAMOND,
+        BlockType.TALL_GRASS, BlockType.FLOWER, BlockType.CACTUS, BlockType.WATER,
+        BlockType.BEDROCK, BlockType.GRAVEL, BlockType.CLAY, BlockType.ICE,
+        BlockType.OBSIDIAN, BlockType.MOSS_STONE
     )
 
     // How many blocks of each type the player holds. Set by the game.
     var countProvider: ((BlockType) -> Int)? = null
+
+    // Called when the player picks another block.
+    var onSelect: ((BlockType) -> Unit)? = null
 
     var selectedIndex = 0
         set(value) {
@@ -28,12 +34,13 @@ class InventoryView(context: Context) : View(context) {
 
     val selectedType: BlockType get() = blockTypes[selectedIndex]
 
-    private val rows = 2
+    // The panel grows with the block list, so a new block needs no layout change.
     private val cols = 9
+    private val rows: Int get() = (blockTypes.size + cols - 1) / cols
     private val density = resources.displayMetrics.density
     private val padding = 5f * density
-    // Base cell is 36 dp. The real size follows the measured width.
-    private val baseCell = 36f * density
+    // Base cell is 34 dp. The real size follows the measured width.
+    private val baseCell = 34f * density
     private var cellSize = 0f
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -53,6 +60,10 @@ class InventoryView(context: Context) : View(context) {
     // Block pictures: the same PNG files the world uses.
     private val iconPaint = Paint().apply { isFilterBitmap = false }
     private val iconRect = RectF()
+    // One dark layer for the cells with no blocks left. Reused every frame.
+    private val emptyPaint = Paint().apply { color = Color.argb(120, 0, 0, 0) }
+    // Pictures are loaded once, not on every frame.
+    private val icons = arrayOfNulls<Bitmap>(blockTypes.size)
 
     private val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -86,7 +97,7 @@ class InventoryView(context: Context) : View(context) {
             val row = i / cols
             val x = padding + col * (cellSize + padding)
             val y = padding + row * (cellSize + padding)
-            val icon = TexturePack.bitmap(context, TexturePack.icon(type))
+            val icon = iconFor(i, type)
             if (icon != null) {
                 iconRect.set(x, y, x + cellSize, y + cellSize)
                 canvas.drawBitmap(icon, null, iconRect, iconPaint)
@@ -100,15 +111,21 @@ class InventoryView(context: Context) : View(context) {
                 val text = if (count > 999) "999+" else count.toString()
                 canvas.drawText(text, x + cellSize - countPaint.measureText(text) - 2f,
                     y + cellSize - 3f, countPaint)
-            } else if (count <= 0) {
-                canvas.drawRect(x, y, x + cellSize, y + cellSize,
-                    Paint().apply { color = Color.argb(120, 0, 0, 0) })
+            } else {
+                canvas.drawRect(x, y, x + cellSize, y + cellSize, emptyPaint)
             }
 
             val isSelected = i == selectedIndex
             canvas.drawRoundRect(x, y, x + cellSize, y + cellSize, 6f, 6f,
                 if (isSelected) borderPaint else borderSubtle)
         }
+    }
+
+    private fun iconFor(index: Int, type: BlockType): Bitmap? {
+        icons[index]?.let { return it }
+        val bmp = TexturePack.bitmap(context, TexturePack.icon(type))
+        icons[index] = bmp
+        return bmp
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -119,10 +136,17 @@ class InventoryView(context: Context) : View(context) {
                 val i = row * cols + col
                 if (i in blockTypes.indices) {
                     selectedIndex = i
+                    onSelect?.invoke(selectedType)
+                    performClick()
                     return true
                 }
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 }

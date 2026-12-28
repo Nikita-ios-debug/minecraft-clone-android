@@ -1,5 +1,6 @@
 package com.example.minecraftclone
 
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 data class ChunkKey(val x: Int, val z: Int)
@@ -22,7 +23,9 @@ class World {
     // so only the neighbours that really changed get rebuilt.
     @Volatile
     private var generationOwner: Long? = null
-    private val crossChunkWrites = ConcurrentHashMap.newKeySet<Long>()
+    // newSetFromMap works on Android 5 too: newKeySet() needs Android 7.
+    private val crossChunkWrites: MutableSet<Long> =
+        Collections.newSetFromMap(ConcurrentHashMap<Long, Boolean>())
 
     fun chunkKey(pos: BlockPosition): ChunkKey =
         ChunkKey(Math.floorDiv(pos.x, chunkSize), Math.floorDiv(pos.z, chunkSize))
@@ -50,8 +53,17 @@ class World {
     fun getBlock(pos: BlockPosition): BlockType =
         chunks[chunkIndex(pos.x, pos.z)]?.get(pos) ?: BlockType.AIR
 
+    // Same lookup without a BlockPosition object: used in the hot loops.
+    fun getBlock(x: Int, y: Int, z: Int): BlockType =
+        chunks[chunkIndex(x, z)]?.get(BlockPosition(x, y, z)) ?: BlockType.AIR
+
+    fun setBlock(type: BlockType, x: Int, y: Int, z: Int, markModified: Boolean = true) =
+        setBlock(type, BlockPosition(x, y, z), markModified)
+
     fun setBlock(type: BlockType, pos: BlockPosition, markModified: Boolean = true) {
         val index = chunkIndex(pos.x, pos.z)
+        // Writing the same block again changes nothing: skip the work and the edit.
+        if (getBlock(pos) == type) return
         val owner = generationOwner
         if (owner != null && owner != index) crossChunkWrites.add(index)
         if (type == BlockType.AIR) {
@@ -86,6 +98,18 @@ class World {
         }
         chunks.remove(index)
     }
+
+    // Free every loaded chunk. The edits stay as pending for the next load.
+    fun unloadAll() {
+        for (key in chunks.keys.toList()) {
+            val k = ChunkKey((key shr 32).toInt(), key.toInt())
+            unloadChunk(k)
+        }
+    }
+
+    fun isChunkLoaded(key: ChunkKey): Boolean = chunks.containsKey(chunkIndex(key))
+
+    fun loadedChunkCount(): Int = chunks.size
 
     // Every change of this world, ready to be written to the save file.
     fun allModifications(): Map<BlockPosition, BlockType> {

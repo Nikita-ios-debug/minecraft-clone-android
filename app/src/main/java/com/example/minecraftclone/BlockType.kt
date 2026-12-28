@@ -21,26 +21,37 @@ enum class BlockType(val id: Int, val displayName: String) {
     SANDSTONE(15, "Песчаник"),
     TALL_GRASS(16, "Трава высокая"),
     BEDROCK(17, "Коренная порода"),
-    PLANKS(18, "Доски");
+    PLANKS(18, "Доски"),
+    COBBLESTONE(19, "Булыжник"),
+    FLOWER(20, "Цветок"),
+    CACTUS(21, "Кактус"),
+    GRAVEL(22, "Гравий"),
+    CLAY(23, "Глина"),
+    ICE(24, "Лёд"),
+    OBSIDIAN(25, "Обсидиан"),
+    MOSS_STONE(26, "Мшистый камень");
 
     val isSolid: Boolean
-        get() = this != AIR && this != WATER && this != TALL_GRASS
+        get() = this != AIR && this != WATER && this != TALL_GRASS && this != FLOWER
 
     // Seconds to break the block by hand. The player holds the break button.
     val breakTime: Float
         get() = when (this) {
-            TALL_GRASS -> 0.08f
+            TALL_GRASS, FLOWER -> 0.08f
             LEAVES, SNOW, GLASS, PLANKS -> 0.2f
-            GRASS, DIRT, SAND -> 0.35f
+            GRASS, DIRT, SAND, CACTUS, CLAY -> 0.35f
+            GRAVEL -> 0.4f
+            ICE -> 0.5f
             WOOD -> 0.7f
-            STONE, BRICK, SANDSTONE -> 1.0f
+            STONE, BRICK, SANDSTONE, COBBLESTONE, MOSS_STONE -> 1.0f
             COAL, IRON, GOLD, DIAMOND -> 1.4f
+            OBSIDIAN -> 3.0f
             AIR, WATER, BEDROCK -> 1e9f
         }
 
     val isTransparent: Boolean
         get() = this == AIR || this == WATER || this == GLASS ||
-                this == LEAVES || this == TALL_GRASS
+                this == LEAVES || this == TALL_GRASS || this == FLOWER
 
     fun baseColor(): Int = when (this) {
         AIR -> Color.TRANSPARENT
@@ -62,6 +73,14 @@ enum class BlockType(val id: Int, val displayName: String) {
         TALL_GRASS -> Color.rgb(90, 190, 70)
         BEDROCK -> Color.rgb(35, 35, 40)
         PLANKS -> Color.rgb(186, 146, 96)
+        COBBLESTONE -> Color.rgb(128, 128, 132)
+        FLOWER -> Color.rgb(222, 60, 70)
+        CACTUS -> Color.rgb(58, 150, 62)
+        GRAVEL -> Color.rgb(132, 126, 122)
+        CLAY -> Color.rgb(160, 166, 179)
+        ICE -> Color.rgb(170, 215, 245)
+        OBSIDIAN -> Color.rgb(28, 22, 40)
+        MOSS_STONE -> Color.rgb(104, 124, 90)
     }
 
     // Fallback picture, used only when the PNG file in assets is missing.
@@ -238,6 +257,70 @@ enum class BlockType(val id: Int, val displayName: String) {
                         isBlade -> Color.argb(255, 70, 170, 60)
                         else -> Color.argb(0, 0, 0, 0)
                     }
+                }
+            }
+            COBBLESTONE -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val sx = x % 8; val sy = y % 8
+                    val gap = sx == 0 || sx == 7 || sy == 0 || sy == 7
+                    val shade = if (gap) 78 else 128 + rnd.nextInt(33) - 16
+                    pixels[y * size + x] = Color.rgb(shade, shade, shade + 4)
+                }
+            }
+            FLOWER -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    pixels[y * size + x] = Color.argb(0, 0, 0, 0)
+                }
+                for (y in 7 until 15) pixels[y * size + 8] = Color.rgb(60, 140, 50)
+                for (x in 5..7) pixels[11 * size + x] = Color.rgb(70, 160, 60)
+                for (y in 3..6) for (x in 6..10) {
+                    val dx = x - 8f; val dy = y - 4.5f
+                    val d = Math.sqrt((dx * dx + dy * dy).toDouble())
+                    if (d < 3.2) {
+                        pixels[y * size + x] = if (d > 1.4) Color.rgb(222, 60, 70) else Color.rgb(250, 200, 60)
+                    }
+                }
+            }
+            CACTUS -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val c = when {
+                        x == 0 || x == size - 1 -> Color.rgb(40, 110, 45)
+                        x % 4 == 0 -> Color.rgb(52, 128, 52)
+                        else -> Color.rgb(58, 150, 62)
+                    }
+                    pixels[y * size + x] = c
+                }
+            }
+            GRAVEL -> {
+                for (i in 0 until 600) {
+                    val x = rnd.nextInt(size); val y = rnd.nextInt(size)
+                    val v = 100 + rnd.nextInt(70)
+                    pixels[y * size + x] = Color.rgb(v, v - 4, v - 8)
+                }
+            }
+            CLAY -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val band = (y / 4) % 2
+                    val v = if (band == 0) 158 else 170
+                    pixels[y * size + x] = Color.rgb(v, v + 5, v + 16)
+                }
+            }
+            ICE -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val crack = (x * 3 + y * 5) % 17 == 0
+                    pixels[y * size + x] = if (crack) Color.rgb(226, 244, 255) else Color.rgb(166, 212, 242)
+                }
+            }
+            OBSIDIAN -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val shine = (x * 7 + y * 11) % 23 == 0
+                    pixels[y * size + x] = if (shine) Color.rgb(78, 60, 116) else Color.rgb(26, 20, 38)
+                }
+            }
+            MOSS_STONE -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val n = (Math.sin(x * 0.7) + Math.cos(y * 0.6)).toFloat()
+                    pixels[y * size + x] = if (n > 0.6f) Color.rgb(92, 134, 66) else Color.rgb(122, 122, 126)
                 }
             }
             else -> {}

@@ -19,6 +19,11 @@ class WorldGenerator(val seed: Int) {
     private val caveNoiseB = PerlinNoise(seed + 60)
     private val oreNoise = PerlinNoise(seed + 80)
     private val structureNoise = PerlinNoise(seed + 90)
+    private val stoneNoise = PerlinNoise(seed + 100)
+    private val gravelNoise = PerlinNoise(seed + 110)
+    private val clayNoise = PerlinNoise(seed + 120)
+    private val obsidianNoise = PerlinNoise(seed + 130)
+    private val mossNoise = PerlinNoise(seed + 140)
 
     private val heightCache = HashMap<Long, Int>()
     // The cache must not grow without end while the player travels.
@@ -50,51 +55,84 @@ class WorldGenerator(val seed: Int) {
         return result
     }
 
-    fun generateBlock(pos: BlockPosition): BlockType {
-        val b = biomeMapper.biomeAt(pos.x, pos.z)
-        val h = surfaceHeight(pos.x, pos.z)
+    // Top block of a column: sand on a beach, grass on plains, snow on peaks.
+    private fun topBlock(b: Biome, h: Int): BlockType = when (b) {
+        Biome.OCEAN -> BlockType.SAND
+        Biome.DESERT -> BlockType.SAND
+        Biome.MOUNTAINS -> if (h > 22) BlockType.SNOW else BlockType.STONE
+        Biome.TUNDRA -> if (h > 15) BlockType.SNOW else BlockType.DIRT
+        Biome.PLAINS, Biome.FOREST ->
+            if (h <= SEA_LEVEL + 1) BlockType.SAND else BlockType.GRASS
+    }
 
-        if (pos.y > h) {
-            if (pos.y <= SEA_LEVEL) return BlockType.WATER
+    // Block at a height of a column whose surface height and biome are known.
+    private fun blockAt(x: Int, y: Int, z: Int, h: Int, b: Biome): BlockType {
+        if (y > h) {
+            if (y <= SEA_LEVEL) {
+                // The water of the cold tundra freezes at the surface.
+                if (y == SEA_LEVEL && b == Biome.TUNDRA) return BlockType.ICE
+                return BlockType.WATER
+            }
             return BlockType.AIR
         }
-
-        if (pos.y == h) {
-            return when (b) {
-                Biome.OCEAN -> BlockType.SAND
-                Biome.DESERT -> BlockType.SAND
-                Biome.MOUNTAINS -> if (h > 22) BlockType.SNOW else BlockType.STONE
-                Biome.TUNDRA -> if (h > 15) BlockType.SNOW else BlockType.DIRT
-                Biome.PLAINS, Biome.FOREST -> BlockType.GRASS
+        if (y == h) {
+            // Wet clay sits on the sand of a low shore.
+            if (h <= SEA_LEVEL + 2 && b != Biome.MOUNTAINS &&
+                clayNoise.noise3D(x * 0.12, 0.0, z * 0.12) > 0.45
+            ) {
+                return BlockType.CLAY
             }
+            return topBlock(b, h)
         }
 
-        if (pos.y > h - 4) {
+        if (y > h - 4) {
+            // Pockets of gravel under the grass and the sand.
+            if (gravelNoise.noise3D(x * 0.18, y * 0.18, z * 0.18) > 0.55) {
+                return BlockType.GRAVEL
+            }
             return when (b) {
                 Biome.MOUNTAINS -> BlockType.STONE
                 else -> BlockType.DIRT
             }
         }
 
-        if (pos.y > 1 && pos.y < h - 4) {
-            val worm = caveNoiseA.noise3D(pos.x * 0.05, pos.y * 0.08, pos.z * 0.05)
-            val room = caveNoiseB.noise3D(pos.x * 0.08, pos.y * 0.08, pos.z * 0.08)
+        if (y > 1 && y < h - 4) {
+            val worm = caveNoiseA.noise3D(x * 0.05, y * 0.08, z * 0.05)
+            val room = caveNoiseB.noise3D(x * 0.08, y * 0.08, z * 0.08)
             if (worm > 0.35 || room > 0.55) return BlockType.AIR
         }
 
-        if (pos.y < h - 3) {
-            val ore = oreNoise.noise3D(pos.x * 0.3, pos.y * 0.3, pos.z * 0.3)
+        if (y < h - 3) {
+            val ore = oreNoise.noise3D(x * 0.3, y * 0.3, z * 0.3)
             if (ore > 0.6) {
                 return when {
-                    pos.y < 4 && ore > 0.85 -> BlockType.DIAMOND
-                    pos.y < 8 && ore > 0.80 -> BlockType.GOLD
-                    pos.y < 14 && ore > 0.75 -> BlockType.IRON
-                    pos.y < 20 && ore > 0.70 -> BlockType.COAL
+                    y < 4 && ore > 0.85 -> BlockType.DIAMOND
+                    y < 8 && ore > 0.80 -> BlockType.GOLD
+                    y < 14 && ore > 0.75 -> BlockType.IRON
+                    y < 20 && ore > 0.70 -> BlockType.COAL
                     else -> BlockType.STONE
                 }
             }
+            // Grey stone patches break up the underground walls.
+            if (stoneNoise.noise3D(x * 0.12, y * 0.12, z * 0.12) > 0.55) {
+                return BlockType.COBBLESTONE
+            }
+            // Moss grows on the old stone walls of a cave.
+            if (mossNoise.noise3D(x * 0.07, y * 0.07, z * 0.07) > 0.62) {
+                return BlockType.MOSS_STONE
+            }
+            // Obsidian appears only in the deepest layer, near the bedrock.
+            if (y <= 2 && obsidianNoise.noise3D(x * 0.2, y * 0.2, z * 0.2) > 0.7) {
+                return BlockType.OBSIDIAN
+            }
         }
         return BlockType.STONE
+    }
+
+    fun generateBlock(pos: BlockPosition): BlockType {
+        val b = biomeMapper.biomeAt(pos.x, pos.z)
+        val h = surfaceHeight(pos.x, pos.z)
+        return blockAt(pos.x, pos.y, pos.z, h, b)
     }
 
     fun shouldGenerateTree(x: Int, z: Int): Boolean {
@@ -148,6 +186,7 @@ class WorldGenerator(val seed: Int) {
 
         for (x in minX until minX + world.chunkSize) {
             for (z in minZ until minZ + world.chunkSize) {
+                // Height and biome are the same for the whole column: read them once.
                 val h = surfaceHeight(x, z)
                 val b = biomeMapper.biomeAt(x, z)
 
@@ -155,7 +194,7 @@ class WorldGenerator(val seed: Int) {
                 val toY = maxOf(h, SEA_LEVEL)
                 val fromY = maxOf(h - GROUND_DEPTH, MIN_HEIGHT)
                 for (y in fromY..toY) {
-                    val blk = generateBlock(BlockPosition(x, y, z))
+                    val blk = blockAt(x, y, z, h, b)
                     if (blk != BlockType.AIR) {
                         world.setBlock(blk, BlockPosition(x, y, z), false)
                     }
@@ -171,16 +210,37 @@ class WorldGenerator(val seed: Int) {
                 }
 
                 if (shouldGenerateTree(x, z)) {
-                    if (b != Biome.OCEAN && b != Biome.DESERT) {
+                    // No trees on the beach sand or in the water.
+                    if (b != Biome.OCEAN && b != Biome.DESERT && h > SEA_LEVEL + 1) {
                         buildTree(x, h + 1, z, world, b)
+                    }
+                }
+
+                // Cacti grow on the desert sand only.
+                if (b == Biome.DESERT && h > SEA_LEVEL && topBlock(b, h) == BlockType.SAND) {
+                    val cactusNoise = detailNoise.noise(x * 0.35 + 40.0, z * 0.35)
+                    if (cactusNoise > 0.62) {
+                        val height = 2 + (Math.abs(x * 31 + z * 17) % 2)
+                        for (dy in 1..height) {
+                            val p = BlockPosition(x, h + dy, z)
+                            if (world.getBlock(p) == BlockType.AIR) world.setBlock(BlockType.CACTUS, p, false)
+                        }
                     }
                 }
 
                 if ((b == Biome.PLAINS || b == Biome.FOREST) && h > 1) {
                     val decorNoise = detailNoise.noise(x * 0.5, z * 0.5)
                     if (decorNoise > 0.5) {
-                        if (world.getBlock(BlockPosition(x, h + 1, z)) == BlockType.AIR) {
-                            world.setBlock(BlockType.TALL_GRASS, BlockPosition(x, h + 1, z), false)
+                        val p = BlockPosition(x, h + 1, z)
+                        if (world.getBlock(p) == BlockType.AIR) {
+                            world.setBlock(BlockType.TALL_GRASS, p, false)
+                        }
+                    }
+                    // A few flowers between the grass.
+                    if (decorNoise < -0.55) {
+                        val p = BlockPosition(x, h + 1, z)
+                        if (world.getBlock(p) == BlockType.AIR) {
+                            world.setBlock(BlockType.FLOWER, p, false)
                         }
                     }
                 }
@@ -218,6 +278,18 @@ class WorldGenerator(val seed: Int) {
             buildHouse(hx, h, hz, world)
         }
         buildWell(cx, baseH, cz, world)
+        // A dirt path from the well to every house.
+        for (i in 0 until houseCount) {
+            val angle = i * (2.0 * Math.PI / houseCount)
+            for (step in 1..5) {
+                val px = cx + (Math.cos(angle) * step).toInt()
+                val pz = cz + (Math.sin(angle) * step).toInt()
+                val py = surfaceHeight(px, pz)
+                if (py > SEA_LEVEL && world.getBlock(px, py, pz) == BlockType.GRASS) {
+                    world.setBlock(BlockType.DIRT, BlockPosition(px, py, pz), false)
+                }
+            }
+        }
     }
 
     private fun buildHouse(x: Int, baseY: Int, z: Int, world: World) {
@@ -232,6 +304,15 @@ class WorldGenerator(val seed: Int) {
         }
         world.setBlock(BlockType.AIR, BlockPosition(x + 1, baseY, z), false)
         world.setBlock(BlockType.AIR, BlockPosition(x + 1, baseY + 1, z), false)
+        // A wooden floor inside the house.
+        for (dx in 1..2) for (dz in 1..2) {
+            world.setBlock(BlockType.PLANKS, BlockPosition(x + dx, baseY, z + dz), false)
+        }
+
+        // Windows on the other three walls.
+        world.setBlock(BlockType.GLASS, BlockPosition(x + 1, baseY + 1, z + 3), false)
+        world.setBlock(BlockType.GLASS, BlockPosition(x, baseY + 1, z + 1), false)
+        world.setBlock(BlockType.GLASS, BlockPosition(x + 3, baseY + 1, z + 2), false)
 
         for (dx in -1..4) for (dz in -1..4) {
             world.setBlock(BlockType.BRICK, BlockPosition(x + dx, baseY + 3, z + dz), false)
@@ -274,6 +355,9 @@ class WorldGenerator(val seed: Int) {
                     BlockPosition(cx + dx, baseH + layer, cz + dz), false)
             }
         }
+        // A doorway on the south side and the gold block in the middle.
+        world.setBlock(BlockType.AIR, BlockPosition(cx, baseH, cz + 3), false)
+        world.setBlock(BlockType.AIR, BlockPosition(cx, baseH + 1, cz + 3), false)
         world.setBlock(BlockType.AIR, BlockPosition(cx, baseH, cz), false)
         world.setBlock(BlockType.AIR, BlockPosition(cx, baseH + 1, cz), false)
         world.setBlock(BlockType.GOLD, BlockPosition(cx, baseH + 2, cz), false)

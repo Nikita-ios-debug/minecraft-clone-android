@@ -6,11 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -34,14 +30,16 @@ class MainActivity : Activity() {
     private lateinit var craftBtn: Button
     private lateinit var pauseBtn: Button
     private var runActive = false
+    private var worldName = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        setupEdgeToEdge()
+        applyImmersive()
         SoundManager.init(this)
 
         val world = WorldStore.current(this)
+        worldName = world.name
 
         root = FrameLayout(this)
 
@@ -70,31 +68,37 @@ class MainActivity : Activity() {
         // The engine exists before any button can be tapped.
         engine = GameEngine(this, surfaceView, joystickLeft, inventory, hud,
             world.id, world.seed)
+        engine.worldName = world.name
 
-        jumpBtn = makeButton("⤒") {
-            surfaceView.queueEvent { engine.player.jump() }
-            SoundManager.playJump()
+        jumpBtn = makeButton("⤒", "Прыжок") {
+            // The sound plays only when the jump really started.
+            surfaceView.queueEvent { if (engine.player.jump()) SoundManager.playJump() }
         }
         // Block changes touch world data and GL buffers, so they run on the GL thread.
-        breakBtn = makeButton("⛏")
+        breakBtn = makeButton("⛏", "Сломать блок")
         // The break button works while it is held: cracks grow, then the block falls.
         breakBtn.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> surfaceView.queueEvent { engine.beginBreak() }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                MotionEvent.ACTION_DOWN -> {
+                    breakBtn.alpha = 0.6f
+                    surfaceView.queueEvent { engine.beginBreak() }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    breakBtn.alpha = 1f
                     surfaceView.queueEvent { engine.endBreak() }
+                }
             }
             true
         }
-        placeBtn = makeButton("🧱") { surfaceView.queueEvent { engine.placeBlock() } }
-        runBtn = makeButton("🏃") {
+        placeBtn = makeButton("🧱", "Поставить блок") { surfaceView.queueEvent { engine.placeBlock() } }
+        runBtn = makeButton("🏃", "Бег") {
             runActive = !runActive
             engine.setRunMode(runActive)
             runBtn.alpha = if (runActive) 1f else 0.6f
         }
-        homeBtn = makeButton("🏠") { surfaceView.queueEvent { engine.teleportToSpawn() } }
-        craftBtn = makeButton("🔨") { openCraft() }
-        pauseBtn = makeButton("☰") { showPause() }
+        homeBtn = makeButton("🏠", "На спавн") { surfaceView.queueEvent { engine.teleportToSpawn() } }
+        craftBtn = makeButton("🔨", "Крафт") { openCraft() }
+        pauseBtn = makeButton("☰", "Пауза") { showPause() }
 
         root.addView(jumpBtn)
         root.addView(breakBtn)
@@ -118,14 +122,25 @@ class MainActivity : Activity() {
         pauseOverlay.onResume = { hidePause() }
         pauseOverlay.onSave = {
             saveNow()
-            android.widget.Toast.makeText(this, "Мир сохранён", android.widget.Toast.LENGTH_SHORT).show()
+            toast("Мир сохранён")
         }
         pauseOverlay.onSettings = {
             SettingsDialog.show(this) { applySettings() }
         }
+        pauseOverlay.onHelp = { HelpDialog.show(this) }
+        pauseOverlay.onHome = {
+            surfaceView.queueEvent { engine.teleportToSpawn() }
+            hidePause()
+        }
         pauseOverlay.onMenu = { saveAndExit() }
         root.addView(pauseOverlay, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // Tapping a block in the inventory shows its name.
+        inventory.onSelect = { type ->
+            SoundManager.playClick()
+            toast(type.displayName)
+        }
 
         setContentView(root)
 
@@ -158,11 +173,24 @@ class MainActivity : Activity() {
 
     private fun showPause() {
         surfaceView.queueEvent { engine.endBreak() }
+        // The game stops while the pause screen is open.
+        engine.setPaused(true)
+        // Sprint is a held state: do not keep it after the pause.
+        runActive = false
+        engine.setRunMode(false)
+        runBtn.alpha = 0.6f
+        // A stick pushed before the pause must not stay pushed.
+        joystickLeft.reset()
+        joystickRight.reset()
+        pauseOverlay.setInfo(engine.pauseInfo())
         pauseOverlay.showPause()
     }
 
     private fun hidePause() {
         pauseOverlay.hidePause()
+        joystickLeft.reset()
+        joystickRight.reset()
+        engine.setPaused(false)
     }
 
     private fun openCraft() {
@@ -173,10 +201,21 @@ class MainActivity : Activity() {
         )
     }
 
+    // Every setting takes effect at once, without a restart.
     private fun applySettings() {
         if (!::engine.isInitialized) return
         engine.sensitivity = Settings.sensitivity(this)
+        engine.setQuality(Settings.quality(this))
+        engine.applyFov(Settings.fov(this))
+        engine.invertY = Settings.invertY(this)
+        engine.showHud = Settings.showHud(this)
+        engine.showFps = Settings.showFps(this)
+        engine.showCoords = Settings.showCoords(this)
+        engine.creative = Settings.creative(this)
+        engine.autoSave = Settings.autoSave(this)
+        engine.setDayMinutes(Settings.dayMinutes(this))
         SoundManager.enabled = Settings.sound(this)
+        SoundManager.volume = Settings.volume(this)
     }
 
     private fun saveNow() {
@@ -194,30 +233,9 @@ class MainActivity : Activity() {
         finish()
     }
 
-    private fun setupEdgeToEdge() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                )
-        }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) setupEdgeToEdge()
+        if (hasFocus) applyImmersive()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -279,9 +297,10 @@ class MainActivity : Activity() {
         root.requestLayout()
     }
 
-    private fun makeButton(text: String, onClick: () -> Unit = {}): Button {
+    private fun makeButton(text: String, description: String, onClick: () -> Unit = {}): Button {
         return Button(this).apply {
             this.text = text
+            contentDescription = description
             setTextColor(android.graphics.Color.WHITE)
             textSize = 24f
             isAllCaps = false
@@ -297,6 +316,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::surfaceView.isInitialized) surfaceView.onResume()
+        if (::joystickLeft.isInitialized) joystickLeft.reset()
+        if (::joystickRight.isInitialized) joystickRight.reset()
         applySettings()
     }
 
@@ -306,5 +327,13 @@ class MainActivity : Activity() {
         // Save on a worker thread, but wait for it a short time, so the data is
         // not lost when Android kills the process after onPause.
         saveNow()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::engine.isInitialized) {
+            engine.shutdown()
+        }
+        SoundManager.release()
     }
 }

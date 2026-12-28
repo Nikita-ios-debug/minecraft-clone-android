@@ -11,6 +11,7 @@ data class WorldInfo(val id: String, val name: String, val seed: Int)
 object WorldStore {
     private const val PREFS = "worlds"
     private const val KEY = "list"
+    private var counter = 0
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -44,11 +45,13 @@ object WorldStore {
         prefs(context).edit().putString(KEY, arr.toString()).apply()
     }
 
-    fun create(context: Context, name: String): WorldInfo {
+    fun create(context: Context, name: String, seed: Int? = null): WorldInfo {
+        // The counter keeps two worlds created in the same millisecond apart.
+        counter++
         val world = WorldInfo(
-            "w" + System.currentTimeMillis(),
+            "w" + System.currentTimeMillis() + "_" + counter,
             name.ifBlank { "Мир" },
-            Random().nextInt(1_000_000)
+            seed ?: Random().nextInt(1_000_000)
         )
         val all = list(context)
         all.add(world)
@@ -68,9 +71,13 @@ object WorldStore {
         val all = list(context)
         val index = all.indexOfFirst { it.id == id }
         if (index < 0) return
-        all[index] = all[index].copy(name = name)
+        all[index] = all[index].copy(name = name.ifBlank { all[index].name })
         store(context, all)
     }
+
+    fun exists(context: Context, id: String): Boolean = list(context).any { it.id == id }
+
+    fun count(context: Context): Int = list(context).size
 
     // Prefs file name of one world's save.
     fun prefsName(id: String): String = "world_$id"

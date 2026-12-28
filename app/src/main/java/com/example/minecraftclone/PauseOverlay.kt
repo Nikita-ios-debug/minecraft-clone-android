@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 
 // Dark overlay with the pause buttons. The game keeps drawing behind it.
 class PauseOverlay(context: Context) : FrameLayout(context) {
@@ -13,7 +14,11 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
     var onResume: (() -> Unit)? = null
     var onSave: (() -> Unit)? = null
     var onSettings: (() -> Unit)? = null
+    var onHelp: (() -> Unit)? = null
+    var onHome: (() -> Unit)? = null
     var onMenu: (() -> Unit)? = null
+
+    private val infoText = context.titleText("", 14f)
 
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -29,20 +34,27 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
         visibility = GONE
 
         panel.addView(context.titleText("ПАУЗА", 24f))
+        panel.addView(infoText)
         panel.addView(button(context, "▶  Продолжить", Color.rgb(63, 140, 70)) { onResume?.invoke() })
         panel.addView(button(context, "💾  Сохранить") { onSave?.invoke() })
         panel.addView(button(context, "⚙  Настройки") { onSettings?.invoke() })
+        panel.addView(button(context, "❓  Управление") { onHelp?.invoke() })
+        panel.addView(button(context, "🏠  На спавн") { onHome?.invoke() })
         panel.addView(button(context, "🚪  Выйти в меню") { onMenu?.invoke() })
 
         addView(panel, LayoutParams(context.dp(280f), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     }
 
+    // World name, time and frame rate under the title.
+    fun setInfo(text: String) {
+        infoText.text = text
+    }
+
     private fun button(context: Context, text: String, fill: Int = Color.rgb(46, 58, 79),
                        action: () -> Unit): Button {
         val b = context.panelButton(text, fill, 18f)
-        b.height = context.dp(56f)
         val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, context.dp(52f)
+            LinearLayout.LayoutParams.MATCH_PARENT, context.dp(50f)
         )
         params.bottomMargin = context.dp(10f)
         b.layoutParams = params

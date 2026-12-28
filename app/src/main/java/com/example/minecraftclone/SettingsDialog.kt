@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 
@@ -47,18 +48,112 @@ object SettingsDialog {
         panel.addView(bar)
         panel.addView(valueText)
 
-        val sound = CheckBox(context).apply {
-            text = "Звук"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            isChecked = Settings.sound(context)
-            setOnCheckedChangeListener { _, checked -> Settings.setSound(context, checked) }
+        panel.addView(label(context, "Угол обзора"))
+        val fovBar = SeekBar(context).apply {
+            max = 40
+            progress = (Settings.fov(context) - 60f).toInt().coerceIn(0, 40)
         }
-        panel.addView(sound, blockParams(context))
+        val fovText = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            text = "${60 + fovBar.progress}°"
+        }
+        fovBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                Settings.setFov(context, 60f + progress)
+                fovText.text = "${60 + progress}°"
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        panel.addView(fovBar)
+        panel.addView(fovText)
+
+        panel.addView(label(context, "Громкость звука"))
+        val volumeBar = SeekBar(context).apply {
+            max = 100
+            progress = (Settings.volume(context) * 100f).toInt().coerceIn(0, 100)
+        }
+        val volumeText = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            text = "${volumeBar.progress}%"
+        }
+        volumeBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                Settings.setVolume(context, progress / 100f)
+                volumeText.text = "$progress%"
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        panel.addView(volumeBar)
+        panel.addView(volumeText)
+
+        panel.addView(label(context, "Длина суток"))
+        val dayBar = SeekBar(context).apply {
+            max = 18
+            progress = (Settings.dayMinutes(context) - 2f).toInt().coerceIn(0, 18)
+        }
+        val dayText = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            text = "${2 + dayBar.progress} мин"
+        }
+        dayBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                Settings.setDayMinutes(context, 2f + progress)
+                dayText.text = "${2 + progress} мин"
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        panel.addView(dayBar)
+        panel.addView(dayText)
+
+        panel.addView(checkBox(context, "Звук", Settings.sound(context)) { Settings.setSound(context, it) },
+            blockParams(context))
+        panel.addView(checkBox(context, "Инвертировать обзор по вертикали", Settings.invertY(context)) {
+            Settings.setInvertY(context, it)
+        }, blockParams(context))
+        panel.addView(checkBox(context, "Показывать панель информации", Settings.showHud(context)) {
+            Settings.setShowHud(context, it)
+        }, blockParams(context))
+        panel.addView(checkBox(context, "Показывать FPS", Settings.showFps(context)) {
+            Settings.setShowFps(context, it)
+        }, blockParams(context))
+        panel.addView(checkBox(context, "Показывать координаты", Settings.showCoords(context)) {
+            Settings.setShowCoords(context, it)
+        }, blockParams(context))
+        panel.addView(checkBox(context, "Творческий режим (блоки не тратятся)", Settings.creative(context)) {
+            Settings.setCreative(context, it)
+        }, blockParams(context))
+        panel.addView(checkBox(context, "Автосохранение каждые 30 секунд", Settings.autoSave(context)) {
+            Settings.setAutoSave(context, it)
+        }, blockParams(context))
+
+        val resetButton = context.panelButton("Сбросить настройки", Color.rgb(96, 52, 52), 16f)
+        resetButton.setOnClickListener {
+            Settings.reset(context)
+            quality = Settings.quality(context)
+            qualityButton.text = qualityText(quality)
+            bar.progress = ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
+            fovBar.progress = (Settings.fov(context) - 60f).toInt()
+            volumeBar.progress = (Settings.volume(context) * 100f).toInt()
+            dayBar.progress = (Settings.dayMinutes(context) - 2f).toInt()
+            context.toast("Настройки сброшены")
+        }
+        panel.addView(resetButton, blockParams(context))
+
+        // The list is long on a small screen, so it scrolls.
+        val scroll = ScrollView(context).apply { addView(panel) }
 
         android.app.AlertDialog.Builder(context)
             .setTitle("⚙ Настройки")
-            .setView(panel)
+            .setView(scroll)
             .setPositiveButton("Готово") { _, _ -> onClose() }
             .setOnCancelListener { onClose() }
             .show()
@@ -70,6 +165,15 @@ object SettingsDialog {
         textSize = 14f
         setPadding(0, context.dp(10f), 0, context.dp(4f))
     }
+
+    private fun checkBox(context: Context, text: String, checked: Boolean, onChange: (Boolean) -> Unit): CheckBox =
+        CheckBox(context).apply {
+            this.text = text
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            isChecked = checked
+            setOnCheckedChangeListener { _, value -> onChange(value) }
+        }
 
     private fun blockParams(context: Context) = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT

@@ -6,6 +6,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
+import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.atomic.AtomicIntegerArray
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -36,6 +37,45 @@ class GameEngine(
     @Volatile
     var sensitivity = 1f
 
+    // Field of view in degrees, from the settings.
+    @Volatile
+    var fov = 75f
+
+    // Invert the up and down look.
+    @Volatile
+    var invertY = false
+
+    // HUD switches from the settings.
+    @Volatile
+    var showHud = true
+
+    @Volatile
+    var showFps = true
+
+    // Coordinates line in the information panel.
+    @Volatile
+    var showCoords = true
+
+    // Creative mode: placing and breaking blocks costs nothing.
+    @Volatile
+    var creative = false
+
+    // Save the world every 30 seconds. The pause save always works.
+    @Volatile
+    var autoSave = true
+
+    // Player statistics. They go into the save file and the information panel.
+    @Volatile
+    private var placedCount = 0
+    @Volatile
+    private var brokenCount = 0
+    @Volatile
+    private var distanceWalked = 0f
+
+    // The game stops updating while the pause screen is open.
+    @Volatile
+    private var paused = false
+
     private val mobs = ArrayList<Mob>()
 
     // The renderer must not touch the world before initialize() has finished.
@@ -50,6 +90,9 @@ class GameEngine(
     // Hard limit. A long queue would show old meshes for seconds while the player runs.
     private val maxDirtyChunks = 24
     private var renderDistance = 4
+
+    // One renderer object for the whole game: it holds no per-chunk state.
+    private lateinit var chunkRenderer: ChunkRenderer
 
     // Far to near order of the loaded chunks, for the transparent draw pass.
     private var drawOrder: List<ChunkKey> = emptyList()
@@ -76,6 +119,7 @@ class GameEngine(
     private val viewMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
+    private val skyColor = FloatArray(3)
 
     // Break progress: the player holds the break button.
     private var breaking = false
@@ -83,16 +127,41 @@ class GameEngine(
     private var breakProgress = 0f
     private var breakSoundDelay = 0f
 
+    // The block under the crosshair, found once per frame.
+    private var frameHit: RayHit? = null
+    private var targetName = ""
+
+    // Name of the world, shown in the HUD and on the pause screen.
+    @Volatile
+    var worldName = ""
+
+    // Reused arrays: no new objects for the camera and the sun every frame.
+    private val eyeBuf = FloatArray(3)
+    private val fwdBuf = FloatArray(3)
+    private val sunDirBuf = FloatArray(3)
+    private val sunColorBuf = FloatArray(3)
+
     private var stepDelay = 0f
     private var lastTime = System.currentTimeMillis()
     private var startTime = System.currentTimeMillis()
     private var lastChunkUpdate = 0L
     private var lastSave = 0L
+    // Time of the last real save, shown in the HUD. 0 means "not saved yet".
+    @Volatile
+    private var lastSavedAt = 0L
     private var lastProgramTry = 0L
+    private var lastAmbient = 0L
+    private var lastMobSound = 0L
     private var fpsCounter = 0
     private var lastFpsTime = System.currentTimeMillis()
+    // Read by the pause screen on the UI thread, so it must be volatile.
+    @Volatile
     private var currentFps = 60
     private var runMode = false
+    private var wasInWater = false
+    private var lastDayTime = 0.25f
+    private var surfaceWidth = 1
+    private var surfaceHeight = 1
 
     var qualityLevel = 1
         private set
@@ -106,14 +175,62 @@ class GameEngine(
 
     fun setLookJoystick(j: JoystickView) { lookJoystick = j }
 
+    fun setPaused(value: Boolean) {
+        paused = value
+        if (value) {
+            endBreak()
+            stepDelay = 0f
+        } else {
+            // Do not count the pause time as one long frame.
+            lastTime = System.currentTimeMillis()
+        }
+    }
+
+    // Short line for the pause screen: world, time and frame rate.
+    fun pauseInfo(): String {
+        val clock = if (::dayNight.isInitialized) dayNight.clockText() else "--:--"
+        val day = if (::dayNight.isInitialized) dayNight.dayNumber else 1
+        val mode = if (creative) "творческий" else "выживание"
+        return "Мир: $worldName  •  $clock  •  день $day  •  сид $seed\n" +
+                "Режим: $mode  •  FPS $currentFps"
+    }
+
     fun setQuality(level: Int) {
-        qualityLevel = level.coerceIn(0, 2)
+        val next = level.coerceIn(0, 2)
+        val changed = next != qualityLevel
+        qualityLevel = next
         qualityChosen = true
         renderDistance = when (qualityLevel) {
             0 -> 3
             1 -> 4
             else -> 6
         }
+        // A new distance takes effect at once: old far chunks are dropped.
+        if (changed && ready) {
+            for (key in loadedChunks.keys.toList()) {
+                if (maxOf(Math.abs(key.x - playerChunk().x), Math.abs(key.z - playerChunk().z)) > renderDistance + 1) {
+                    releaseMeshes(key)
+                    world.unloadChunk(key)
+                }
+            }
+            refreshDrawOrder()
+            lastChunkUpdate = 0L
+        }
+    }
+
+    fun applyFov(value: Float) {
+        fov = value.coerceIn(60f, 100f)
+        updateProjection()
+    }
+
+    fun setDayMinutes(minutes: Float) {
+        if (::dayNight.isInitialized) dayNight.setDayLength(minutes * 60f)
+    }
+
+    private fun updateProjection() {
+        val w = maxOf(surfaceWidth, 1)
+        val h = maxOf(surfaceHeight, 1)
+        Matrix.perspectiveM(projMatrix, 0, fov, w.toFloat() / h.toFloat(), 0.1f, 180f)
     }
 
     fun initialize() {
@@ -127,13 +244,28 @@ class GameEngine(
             }
         }
         sensitivity = Settings.sensitivity(context)
+        fov = Settings.fov(context)
+        invertY = Settings.invertY(context)
+        showHud = Settings.showHud(context)
+        showFps = Settings.showFps(context)
+        showCoords = Settings.showCoords(context)
+        creative = Settings.creative(context)
+        autoSave = Settings.autoSave(context)
 
         var savedPos: FloatArray? = null
         var savedCounts: IntArray? = null
+        var savedDay = 1
+        var savedPlaced = 0
+        var savedBroken = 0
+        var savedDistance = 0f
         SaveManager.load(context, worldId)?.let { save ->
             if (save.seed != 0) seed = save.seed
             savedPos = floatArrayOf(save.px, save.py, save.pz)
             savedCounts = save.blockCounts
+            savedDay = save.day
+            savedPlaced = save.placed
+            savedBroken = save.broken
+            savedDistance = save.distance
             player.yaw = save.yaw
             player.pitch = save.pitch
             val idx = inventory.blockTypes.indexOf(save.selected)
@@ -147,6 +279,14 @@ class GameEngine(
 
         generator = WorldGenerator(seed)
         dayNight = DayNightCycle()
+        dayNight.setDayLength(Settings.dayMinutes(context) * 60f)
+        // The day counter and the statistics come back with the world.
+        dayNight.restoreDay(savedDay)
+        placedCount = savedPlaced
+        brokenCount = savedBroken
+        distanceWalked = savedDistance
+        lastDayTime = dayNight.timeOfDay
+        chunkRenderer = ChunkRenderer(world, context)
 
         val sp = savedPos
         if (sp != null) player.spawn(sp[0], sp[1], sp[2])
@@ -162,9 +302,9 @@ class GameEngine(
         blockCounts.set(BlockType.STONE.id, 32)
         blockCounts.set(BlockType.WOOD.id, 16)
         blockCounts.set(BlockType.GLASS.id, 8)
-        // The saved supply wins over the start supply.
+        // The saved supply wins over the start supply, even when every count is zero.
         savedCounts?.let { counts ->
-            if (counts.any { it > 0 }) {
+            if (counts.isNotEmpty()) {
                 for (i in counts.indices) {
                     if (i < blockCounts.length()) blockCounts.set(i, maxOf(0, counts[i]))
                 }
@@ -264,10 +404,10 @@ class GameEngine(
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        val w = maxOf(width, 1)
-        val h = maxOf(height, 1)
-        GLES30.glViewport(0, 0, w, h)
-        Matrix.perspectiveM(projMatrix, 0, 75f, w.toFloat() / h.toFloat(), 0.1f, 180f)
+        surfaceWidth = maxOf(width, 1)
+        surfaceHeight = maxOf(height, 1)
+        GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
+        updateProjection()
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -277,7 +417,7 @@ class GameEngine(
             val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
             lastTime = now
 
-            update(dt)
+            if (!paused) update(dt)
 
             // A failed shader is retried now and then instead of a black screen forever.
             if (program == 0 && now - lastProgramTry > 2000) {
@@ -286,19 +426,17 @@ class GameEngine(
             }
 
             val day = dayNight.dayFactor()
-            val sky = floatArrayOf(
-                0.05f + 0.50f * day,
-                0.07f + 0.68f * day,
-                0.15f + 0.85f * day
-            )
-            GLES30.glClearColor(sky[0], sky[1], sky[2], 1f)
+            skyColor[0] = 0.05f + 0.50f * day
+            skyColor[1] = 0.07f + 0.68f * day
+            skyColor[2] = 0.15f + 0.85f * day
+            GLES30.glClearColor(skyColor[0], skyColor[1], skyColor[2], 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
             if (program == 0) return
 
-            val eye = player.eyePos()
-            val fwd = player.forwardVector()
-            Matrix.setLookAtM(viewMatrix, 0, eye[0], eye[1], eye[2],
-                eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2], 0f, 1f, 0f)
+            player.eyeInto(eyeBuf)
+            player.forwardInto(fwdBuf)
+            Matrix.setLookAtM(viewMatrix, 0, eyeBuf[0], eyeBuf[1], eyeBuf[2],
+                eyeBuf[0] + fwdBuf[0], eyeBuf[1] + fwdBuf[1], eyeBuf[2] + fwdBuf[2], 0f, 1f, 0f)
             Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
             GLES30.glUseProgram(program)
@@ -310,10 +448,8 @@ class GameEngine(
             Matrix.setIdentityM(modelMatrix, 0)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
 
-            val ld = dayNight.sunDirection()
-            GLES30.glUniform3f(uLightDir, ld[0], ld[1], ld[2])
-            val lc = dayNight.sunColor()
-            GLES30.glUniform3f(uLightColor, lc[0], lc[1], lc[2])
+            GLES30.glUniform3f(uLightDir, sunDirBuf[0], sunDirBuf[1], sunDirBuf[2])
+            GLES30.glUniform3f(uLightColor, sunColorBuf[0], sunColorBuf[1], sunColorBuf[2])
             GLES30.glUniform1f(uAmbient, 0.22f + day * 0.33f)
 
             // Fog ends where the visible chunks end, so they do not pop in suddenly.
@@ -324,8 +460,8 @@ class GameEngine(
                 GLES30.glUniform1f(uFogEnd, 12f)
                 GLES30.glUniform1f(uUnderwater, 1f)
             } else {
-                GLES30.glUniform3f(uFogColor, sky[0] * 0.85f + 0.1f,
-                    sky[1] * 0.85f + 0.12f, sky[2] * 0.85f + 0.12f)
+                GLES30.glUniform3f(uFogColor, skyColor[0] * 0.85f + 0.1f,
+                    skyColor[1] * 0.85f + 0.12f, skyColor[2] * 0.85f + 0.12f)
                 GLES30.glUniform1f(uFogStart, fogEnd * 0.6f)
                 GLES30.glUniform1f(uFogEnd, fogEnd)
                 GLES30.glUniform1f(uUnderwater, 0f)
@@ -365,18 +501,46 @@ class GameEngine(
 
             fpsCounter++
             if (now - lastFpsTime > 500) {
-                currentFps = (fpsCounter * 1000 / (now - lastFpsTime)).toInt()
+                val raw = (fpsCounter * 1000 / (now - lastFpsTime)).toInt()
+                // A light smoothing hides single slow frames.
+                currentFps = (currentFps * 2 + raw) / 3
                 fpsCounter = 0
                 lastFpsTime = now
-                val biome = generator.biomeMapper.biomeAt(floorInt(player.x), floorInt(player.z))
-                surfaceView.post {
-                    hud.update(player.x, player.y, player.z, dayNight.timeOfDay, biome,
-                        inventory.selectedType, currentFps,
-                        blockCounts.get(inventory.selectedType.id))
-                }
+                pushHud()
             }
         } catch (e: Exception) {
             Log.e("GameEngine", "onDrawFrame error: ${e.message}")
+        }
+    }
+
+    private fun pushHud() {
+        val biome = generator.biomeMapper.biomeAt(floorInt(player.x), floorInt(player.z))
+        val clock = dayNight.clockText()
+        val day = dayNight.dayNumber
+        val facing = player.facing()
+        val speed = player.speed()
+        val target = targetName
+        val quality = qualityLevel
+        val soundOn = SoundManager.enabled
+        val hudOn = showHud
+        val fpsOn = showFps
+        val selected = inventory.selectedType
+        val count = blockCounts.get(selected.id)
+        val px = player.x; val py = player.y; val pz = player.z
+        val time = dayNight.timeOfDay
+        val fps = currentFps
+        val world = worldName
+        val underwater = player.inWater
+        val savedAt = lastSavedAt
+        val coordsOn = showCoords
+        val creativeOn = creative
+        val placed = placedCount
+        val broken = brokenCount
+        val distance = distanceWalked
+        surfaceView.post {
+            hud.update(px, py, pz, time, clock, biome, selected, fps, count,
+                facing, speed, target, quality, soundOn, day, hudOn, fpsOn,
+                world, underwater, savedAt, coordsOn, creativeOn, placed, broken, distance)
         }
     }
 
@@ -397,7 +561,9 @@ class GameEngine(
                 kind.width, kind.height, kind.width * 1.5f, yawDegrees)
             val fx = Math.sin(mob.yaw.toDouble()).toFloat()
             val fz = Math.cos(mob.yaw.toDouble()).toFloat()
-            val headY = mob.y + kind.height + 0.18f
+            // The head bobs a little while the animal walks.
+            val bob = kotlin.math.sin(mob.phase.toDouble()).toFloat() * 0.04f
+            val headY = mob.y + kind.height + 0.18f + bob
             drawFlatCube(darken(kind.color), mob.x + fx * kind.width * 0.6f, headY,
                 mob.z + fz * kind.width * 0.6f, 0.42f, 0.38f, 0.42f, yawDegrees)
         }
@@ -430,7 +596,7 @@ class GameEngine(
 
     // The outline of the block under the crosshair and the cracks while it breaks.
     private fun drawBlockOverlay() {
-        val hit = raycast()
+        val hit = frameHit
         val target = hit?.pos ?: breakTarget
         if (target == null || world.getBlock(target) == BlockType.AIR) return
 
@@ -465,24 +631,46 @@ class GameEngine(
     }
 
     private fun update(dt: Float) {
+        val wasX = player.x
+        val wasZ = player.z
         val jx = joystick.vector[0]
         val jz = joystick.vector[1]
-        player.inWater = isInWater(player.x, player.y, player.z)
+        val nowInWater = isInWater(player.x, player.y, player.z)
+        if (nowInWater && !wasInWater) SoundManager.playSplash()
+        wasInWater = nowInWater
+        player.inWater = nowInWater
         val running = runMode || joystick.magnitude > 0.9f
         player.move(jx, jz, running)
 
         lookJoystick?.let { lj ->
             if (lj.magnitude > 0.05f) {
                 val sens = 0.03f * sensitivity
-                player.rotate(lj.vector[0] * sens, lj.vector[1] * sens)
+                val dy = lj.vector[1] * sens * (if (invertY) -1f else 1f)
+                player.rotate(lj.vector[0] * sens, dy)
             }
         }
 
         applyPhysics(dt)
+        // Distance walked, for the information panel and the save file.
+        val stepX = player.x - wasX
+        val stepZ = player.z - wasZ
+        distanceWalked += Math.sqrt((stepX * stepX + stepZ * stepZ).toDouble()).toFloat()
         dayNight.update(dt)
+        // The sun vectors are the same for the whole frame.
+        val ld = dayNight.sunDirection()
+        sunDirBuf[0] = ld[0]; sunDirBuf[1] = ld[1]; sunDirBuf[2] = ld[2]
+        val lc = dayNight.sunColor()
+        sunColorBuf[0] = lc[0]; sunColorBuf[1] = lc[1]; sunColorBuf[2] = lc[2]
+        // A new day starts when the clock wraps around midnight.
+        if (dayNight.timeOfDay < lastDayTime - 0.5f) dayNight.advanceDay()
+        lastDayTime = dayNight.timeOfDay
+
+        frameHit = raycast()
+        targetName = frameHit?.let { world.getBlock(it.pos).displayName } ?: ""
         updateBreaking(dt)
         updateSteps(dt, running)
         updateMobs(dt)
+        updateAmbient()
 
         val now = System.currentTimeMillis()
         if (now - lastChunkUpdate > 500) {
@@ -495,7 +683,7 @@ class GameEngine(
             val key = buildQueue.removeFirst()
             if (world.blocksInChunk(key).isEmpty()) generateChunk(key)
             releaseMeshes(key)
-            loadedChunks[key] = ChunkRenderer(world, context).buildChunkMeshes(key)
+            loadedChunks[key] = chunkRenderer.buildChunkMeshes(key)
             refreshDrawOrder()
         }
 
@@ -509,19 +697,28 @@ class GameEngine(
             iter.remove()
             if (loadedChunks.containsKey(key)) {
                 releaseMeshes(key)
-                loadedChunks[key] = ChunkRenderer(world, context).buildChunkMeshes(key)
+                loadedChunks[key] = chunkRenderer.buildChunkMeshes(key)
             }
         }
 
-        if (now - lastSave > 30000) {
+        if (autoSave && now - lastSave > 30000) {
             lastSave = now
             // Save on a worker thread: the JSON write must not stall the frame.
             Thread { saveWorld() }.start()
         }
     }
 
+    // Quiet background sound now and then: wind by day, crickets by night.
+    private fun updateAmbient() {
+        val now = System.currentTimeMillis()
+        if (now - lastAmbient < 12000) return
+        lastAmbient = now
+        SoundManager.playAmbient(dayNight.isNight())
+    }
+
     // The player holds the break button: cracks grow, then the block falls.
     fun beginBreak() {
+        if (paused) return
         breaking = true
         breakTarget = null
         breakProgress = 0f
@@ -532,11 +729,12 @@ class GameEngine(
         breaking = false
         breakTarget = null
         breakProgress = 0f
+        breakSoundDelay = 0f
     }
 
     private fun updateBreaking(dt: Float) {
         if (!breaking) return
-        val hit = raycast()
+        val hit = frameHit
         val target = hit?.pos
         if (target == null) {
             breakTarget = null
@@ -568,17 +766,22 @@ class GameEngine(
     }
 
     private fun updateSteps(dt: Float, running: Boolean) {
-        val speed = Math.sqrt((player.vx * player.vx + player.vz * player.vz).toDouble()).toFloat()
-        if (!player.isGrounded || speed < 0.5f || player.inWater) {
+        if (!player.isGrounded || !player.isMoving() || player.inWater) {
             stepDelay = 0f
             return
         }
         stepDelay -= dt
         if (stepDelay > 0f) return
         stepDelay = if (running) 0.3f else 0.45f
-        val ground = world.getBlock(BlockPosition(
-            floorInt(player.x), floorInt(player.y - 0.2f), floorInt(player.z)))
+        val ground = world.getBlock(
+            floorInt(player.x), floorInt(player.y - 0.2f), floorInt(player.z))
         SoundManager.playStep(ground, running)
+    }
+
+    private fun mobLimit(): Int = when (qualityLevel) {
+        0 -> 6
+        1 -> 10
+        else -> 14
     }
 
     private fun updateMobs(dt: Float) {
@@ -589,26 +792,52 @@ class GameEngine(
             maxOf(Math.abs(floorInt(it.x) / 16 - pc.x), Math.abs(floorInt(it.z) / 16 - pc.z)) > maxDistance
         }
         for (mob in mobs) {
+            // An animal runs away when the player comes too close.
+            val pdx = mob.x - player.x
+            val pdz = mob.z - player.z
+            if (pdx * pdx + pdz * pdz < 9f) mob.fleeFrom(player.x, player.z)
+            // Look at the ground ahead first: an animal never walks onto water.
+            val nextX = mob.x + Math.sin(mob.yaw.toDouble()).toFloat() * mob.kind.speed * dt
+            val nextZ = mob.z + Math.cos(mob.yaw.toDouble()).toFloat() * mob.kind.speed * dt
+            val groundAhead = generator.surfaceHeight(floorInt(nextX), floorInt(nextZ))
+            if (groundAhead <= WorldGenerator.SEA_LEVEL) {
+                mob.turnAround()
+                continue
+            }
+            // A wall or a tree in the way: turn around instead of walking into it.
+            if (world.getBlock(floorInt(nextX), groundAhead + 1, floorInt(nextZ)).isSolid) {
+                mob.turnAround()
+                continue
+            }
             val moved = mob.update(dt)
             if (!moved) continue
             val ground = generator.surfaceHeight(floorInt(mob.x), floorInt(mob.z))
-            if (ground <= WorldGenerator.SEA_LEVEL) {
-                // Do not walk on water: stay at the last dry place.
-                mob.update(-dt)
-                continue
-            }
-            mob.y = ground + 0.5f
+            if (ground <= WorldGenerator.SEA_LEVEL) continue
+            // Move up and down smoothly instead of jumping one block at a time.
+            val targetY = ground + 0.5f
+            mob.y += (targetY - mob.y) * 0.35f
+        }
+        // A nearby animal makes a sound now and then.
+        val now = System.currentTimeMillis()
+        if (now - lastMobSound > 9000 && mobs.isNotEmpty()) {
+            lastMobSound = now
+            val mob = mobs[ThreadLocalRandom.current().nextInt(mobs.size)]
+            val dx = mob.x - player.x
+            val dz = mob.z - player.z
+            if (dx * dx + dz * dz < 18f * 18f) SoundManager.playMob(mob.kind)
         }
     }
 
     private fun maybeSpawnMob(key: ChunkKey) {
-        if (mobs.size >= 10) return
-        if (Math.random() > 0.18) return
-        val rnd = java.util.Random()
+        if (mobs.size >= mobLimit()) return
+        val rnd = ThreadLocalRandom.current()
+        if (rnd.nextFloat() > 0.18f) return
         val x = key.x * world.chunkSize + rnd.nextInt(world.chunkSize) + 0.5f
         val z = key.z * world.chunkSize + rnd.nextInt(world.chunkSize) + 0.5f
         val ground = generator.surfaceHeight(floorInt(x), floorInt(z))
         if (ground <= WorldGenerator.SEA_LEVEL) return
+        // No animals in the desert: there is nothing to eat there.
+        if (generator.biomeMapper.biomeAt(floorInt(x), floorInt(z)) == Biome.DESERT) return
         val dx = x - player.x
         val dz = z - player.z
         val distance = Math.sqrt((dx * dx + dz * dz).toDouble()).toFloat()
@@ -621,7 +850,7 @@ class GameEngine(
     }
 
     private fun isInWater(px: Float, py: Float, pz: Float): Boolean =
-        world.getBlock(BlockPosition(floorInt(px), floorInt(py + 0.5f), floorInt(pz))) == BlockType.WATER
+        world.getBlock(floorInt(px), floorInt(py + 0.5f), floorInt(pz)) == BlockType.WATER
 
     private fun applyPhysics(dt: Float) {
         player.gravityStep(dt)
@@ -640,12 +869,12 @@ class GameEngine(
     }
 
     private fun isColliding(px: Float, py: Float, pz: Float): Boolean {
-        val r = 0.3f
+        val r = Player.RADIUS
         val minX = floorInt(px - r); val maxX = floorInt(px + r)
-        val minY = floorInt(py); val maxY = floorInt(py + 1.7f)
+        val minY = floorInt(py); val maxY = floorInt(py + Player.HEIGHT)
         val minZ = floorInt(pz - r); val maxZ = floorInt(pz + r)
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
-            if (world.getBlock(BlockPosition(x, y, z)).isSolid) return true
+            if (world.getBlock(x, y, z).isSolid) return true
         }
         return false
     }
@@ -705,7 +934,7 @@ class GameEngine(
         if (world.blocksInChunk(key).isEmpty()) generateChunk(key)
         if (loadedChunks[key] == null) {
             releaseMeshes(key)
-            loadedChunks[key] = ChunkRenderer(world, context).buildChunkMeshes(key)
+            loadedChunks[key] = chunkRenderer.buildChunkMeshes(key)
             refreshDrawOrder()
         }
     }
@@ -715,17 +944,38 @@ class GameEngine(
         loadedChunks.remove(key)?.forEach { it.release() }
     }
 
+    // Free every GL buffer. Called when the game screen closes.
+    fun shutdown() {
+        for (key in loadedChunks.keys.toList()) releaseMeshes(key)
+        loadedChunks.clear()
+        buildQueue.clear()
+        dirtyChunks.clear()
+        mobs.clear()
+        drawOrder = emptyList()
+        frameHit = null
+        targetName = ""
+        world.unloadAll()
+        ready = false
+    }
+
     // One tap of the place button.
     fun placeBlock() {
-        val hit = raycast() ?: return
+        val hit = frameHit ?: raycast() ?: return
         val sel = inventory.selectedType
-        if (sel == BlockType.AIR || blockCounts.get(sel.id) <= 0) return
+        if (sel == BlockType.AIR) return
+        // Creative mode builds without limits. Survival needs a block in the bag.
+        if (!creative && blockCounts.get(sel.id) <= 0) return
         val place = hit.pos.add(hit.normal[0].toInt(), hit.normal[1].toInt(), hit.normal[2].toInt())
         // Never put a block inside the player: the player would be stuck.
         if (blockHitsPlayer(place)) return
         if (world.getBlock(place) != BlockType.AIR && world.getBlock(place) != BlockType.WATER) return
+        // Flowers and tall grass need solid ground under them.
+        if (sel == BlockType.FLOWER || sel == BlockType.TALL_GRASS) {
+            if (!world.getBlock(place.x, place.y - 1, place.z).isSolid) return
+        }
         world.setBlock(sel, place)
-        blockCounts.decrementAndGet(sel.id)
+        if (!creative) blockCounts.decrementAndGet(sel.id)
+        placedCount++
         SoundManager.playPlace()
         rebuildAround(place)
     }
@@ -733,16 +983,17 @@ class GameEngine(
     // Break a block fully. The block goes to the inventory supply.
     private fun removeBlock(pos: BlockPosition, type: BlockType) {
         world.setBlock(BlockType.AIR, pos)
-        blockCounts.incrementAndGet(type.id)
+        if (!creative) blockCounts.incrementAndGet(type.id)
+        brokenCount++
         SoundManager.playBreak(type)
         rebuildAround(pos)
     }
 
     // Does the block cube touch the player body?
     private fun blockHitsPlayer(pos: BlockPosition): Boolean {
-        val r = 0.3f
+        val r = Player.RADIUS
         val pMinX = player.x - r; val pMaxX = player.x + r
-        val pMinY = player.y; val pMaxY = player.y + 1.7f
+        val pMinY = player.y; val pMaxY = player.y + Player.HEIGHT
         val pMinZ = player.z - r; val pMaxZ = player.z + r
         val bMinX = pos.x - 0.5f; val bMaxX = pos.x + 0.5f
         val bMinY = pos.y - 0.5f; val bMaxY = pos.y + 0.5f
@@ -753,14 +1004,16 @@ class GameEngine(
     }
 
     private fun rebuildAround(pos: BlockPosition) {
-        val positions = listOf(
-            pos, pos.add(1, 0, 0), pos.add(-1, 0, 0),
-            pos.add(0, 1, 0), pos.add(0, -1, 0),
-            pos.add(0, 0, 1), pos.add(0, 0, -1)
-        )
         // Only mark the chunks: the rebuild runs later, one chunk per frame.
         // Player edits are never trimmed away, so no block change gets lost.
-        for (p in positions) markDirty(world.chunkKey(p))
+        // No list is built here: this runs on every placed and broken block.
+        markDirty(world.chunkKey(pos))
+        markDirty(world.chunkKey(pos.add(1, 0, 0)))
+        markDirty(world.chunkKey(pos.add(-1, 0, 0)))
+        markDirty(world.chunkKey(pos.add(0, 1, 0)))
+        markDirty(world.chunkKey(pos.add(0, -1, 0)))
+        markDirty(world.chunkKey(pos.add(0, 0, 1)))
+        markDirty(world.chunkKey(pos.add(0, 0, -1)))
     }
 
     // limited = true is the generation path: a full queue takes no new marks.
@@ -784,34 +1037,45 @@ class GameEngine(
         }
     }
 
+    // Block under the crosshair, within the reach of the player hand.
     private fun raycast(): RayHit? {
-        val cp = player.eyePos()
-        val dir = player.forwardVector()
-        var p = BlockPosition(
-            floorInt(cp[0]), floorInt(cp[1]), floorInt(cp[2])
-        )
+        player.eyeInto(eyeBuf)
+        player.forwardInto(fwdBuf)
+        val cp = eyeBuf
+        val dir = fwdBuf
+        var px = floorInt(cp[0])
+        var py = floorInt(cp[1])
+        var pz = floorInt(cp[2])
         val sx = if (dir[0] > 0) 1 else -1
         val sy = if (dir[1] > 0) 1 else -1
         val sz = if (dir[2] > 0) 1 else -1
         val tdx = if (Math.abs(dir[0]) > 0.0001f) Math.abs(1f / dir[0]) else Float.POSITIVE_INFINITY
         val tdy = if (Math.abs(dir[1]) > 0.0001f) Math.abs(1f / dir[1]) else Float.POSITIVE_INFINITY
         val tdz = if (Math.abs(dir[2]) > 0.0001f) Math.abs(1f / dir[2]) else Float.POSITIVE_INFINITY
-        var tmx = if (Math.abs(dir[0]) > 0.0001f) Math.abs((p.x - cp[0]) / dir[0]) else Float.POSITIVE_INFINITY
-        var tmy = if (Math.abs(dir[1]) > 0.0001f) Math.abs((p.y - cp[1]) / dir[1]) else Float.POSITIVE_INFINITY
-        var tmz = if (Math.abs(dir[2]) > 0.0001f) Math.abs((p.z - cp[2]) / dir[2]) else Float.POSITIVE_INFINITY
-        var normal = floatArrayOf(0f, 1f, 0f)
+        var tmx = if (Math.abs(dir[0]) > 0.0001f) Math.abs((px - cp[0]) / dir[0]) else Float.POSITIVE_INFINITY
+        var tmy = if (Math.abs(dir[1]) > 0.0001f) Math.abs((py - cp[1]) / dir[1]) else Float.POSITIVE_INFINITY
+        var tmz = if (Math.abs(dir[2]) > 0.0001f) Math.abs((pz - cp[2]) / dir[2]) else Float.POSITIVE_INFINITY
+        var nx = 0f; var ny = 1f; var nz = 0f
 
         for (i in 0 until 50) {
-            if (world.getBlock(p).isSolid) return RayHit(p, normal)
+            val block = world.getBlock(px, py, pz)
+            if (block.isSolid) {
+                // The hand reaches only a few blocks: no building from far away.
+                val dx = px + 0.5f - cp[0]
+                val dy = py + 0.5f - cp[1]
+                val dz = pz + 0.5f - cp[2]
+                if (dx * dx + dy * dy + dz * dz > (Player.REACH + 0.9f) * (Player.REACH + 0.9f)) return null
+                return RayHit(BlockPosition(px, py, pz), floatArrayOf(nx, ny, nz))
+            }
             if (tmx < tmy && tmx < tmz) {
-                p = p.add(sx, 0, 0); tmx += tdx
-                normal = floatArrayOf(-sx.toFloat(), 0f, 0f)
+                px += sx; tmx += tdx
+                nx = -sx.toFloat(); ny = 0f; nz = 0f
             } else if (tmy < tmz) {
-                p = p.add(0, sy, 0); tmy += tdy
-                normal = floatArrayOf(0f, -sy.toFloat(), 0f)
+                py += sy; tmy += tdy
+                nx = 0f; ny = -sy.toFloat(); nz = 0f
             } else {
-                p = p.add(0, 0, sz); tmz += tdz
-                normal = floatArrayOf(0f, 0f, -sz.toFloat())
+                pz += sz; tmz += tdz
+                nx = 0f; ny = 0f; nz = -sz.toFloat()
             }
         }
         return null
@@ -823,7 +1087,14 @@ class GameEngine(
     @Synchronized
     fun saveWorld() {
         val counts = IntArray(blockCounts.length()) { blockCounts.get(it) }
-        SaveManager.save(context, worldId, world, player, inventory.selectedType, seed, counts)
+        SaveManager.save(
+            context, worldId, world, player, inventory.selectedType, seed, counts,
+            day = if (::dayNight.isInitialized) dayNight.dayNumber else 1,
+            placed = placedCount,
+            broken = brokenCount,
+            distance = distanceWalked
+        )
+        lastSavedAt = System.currentTimeMillis()
     }
 
     private fun createProgram(vs: String, fs: String): Int {

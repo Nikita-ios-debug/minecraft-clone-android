@@ -158,7 +158,7 @@ class ChunkRenderer(private val world: World, private val context: Context) {
                 val nz = when (face) { 4 -> 1; 5 -> -1; else -> 0 }
                 if (!shouldRender(p.add(nx, ny, nz), type)) continue
 
-                val tex = TexturePack.name(type, face)
+                val tex = TexturePack.cachedName(type, face)
                 val builder = builders.getOrPut("${type.id}|$tex") { MeshBuilder(type, tex) }
                 when (face) {
                     0 -> builder.addQuad(cx + h, cy - h, cz - h, cx + h, cy - h, cz + h,
@@ -205,6 +205,7 @@ class ChunkRenderer(private val world: World, private val context: Context) {
         if (nt == BlockType.GLASS) return type != BlockType.GLASS
         if (nt == BlockType.LEAVES) return type != BlockType.LEAVES
         if (nt == BlockType.TALL_GRASS) return type != BlockType.TALL_GRASS
+        if (nt == BlockType.FLOWER) return type != BlockType.FLOWER
         return !nt.isTransparent
     }
 }

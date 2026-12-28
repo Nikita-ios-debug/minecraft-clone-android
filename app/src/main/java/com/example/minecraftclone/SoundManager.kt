@@ -11,6 +11,10 @@ object SoundManager {
     @Volatile
     var enabled = true
 
+    // Volume from the settings: 0 .. 1. Multiplied with the sound own volume.
+    @Volatile
+    var volume = 0.8f
+
     private var pool: SoundPool? = null
     private val ids = HashMap<String, Int>()
     private val rnd = Random()
@@ -28,13 +32,25 @@ object SoundManager {
         "step_wood" to R.raw.step_wood,
         "step_grass" to R.raw.step_grass,
         "step_sand" to R.raw.step_sand,
-        "step_snow" to R.raw.step_snow
+        "step_snow" to R.raw.step_snow,
+        "splash" to R.raw.splash,
+        "craft" to R.raw.craft,
+        "click" to R.raw.click,
+        "ambient_day" to R.raw.ambient_day,
+        "ambient_night" to R.raw.ambient_night,
+        "mob_pig" to R.raw.mob_pig,
+        "mob_sheep" to R.raw.mob_sheep,
+        "mob_cow" to R.raw.mob_cow,
+        "mob_chicken" to R.raw.mob_chicken,
+        "mob_horse" to R.raw.mob_horse,
+        "mob_wolf" to R.raw.mob_wolf,
+        "mob_rabbit" to R.raw.mob_rabbit
     )
 
     fun init(context: Context) {
         if (pool != null) return
         val p = SoundPool.Builder()
-            .setMaxStreams(8)
+            .setMaxStreams(10)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
@@ -52,13 +68,14 @@ object SoundManager {
         pool = p
     }
 
-    private fun play(name: String, volume: Float = 1f, rate: Float = 1f) {
-        if (!enabled) return
+    private fun play(name: String, soundVolume: Float = 1f, rate: Float = 1f) {
+        if (!enabled || volume <= 0f) return
         val p = pool ?: return
         val id = ids[name] ?: return
         if (id == 0) return
         try {
-            p.play(id, volume, volume, 1, 0, rate.coerceIn(0.5f, 2f))
+            val v = (soundVolume * volume).coerceIn(0f, 1f)
+            p.play(id, v, v, 1, 0, rate.coerceIn(0.5f, 2f))
         } catch (_: Exception) {
         }
     }
@@ -80,23 +97,42 @@ object SoundManager {
     fun playStep(type: BlockType, running: Boolean) =
         play(stepName(type), if (running) 0.55f else 0.4f, rate())
 
+    fun playSplash() = play("splash", 0.6f, rate())
+    fun playCraft() = play("craft", 0.7f, 1f)
+    fun playClick() = play("click", 0.5f, 1f)
+
+    // Quiet background sound: wind by day, crickets by night.
+    fun playAmbient(night: Boolean) = play(if (night) "ambient_night" else "ambient_day", 0.35f, 1f)
+
+    fun playMob(kind: MobKind) = when (kind) {
+        MobKind.PIG -> play("mob_pig", 0.5f, rate())
+        MobKind.SHEEP -> play("mob_sheep", 0.5f, rate())
+        MobKind.COW -> play("mob_cow", 0.5f, rate())
+        MobKind.CHICKEN -> play("mob_chicken", 0.4f, rate())
+        MobKind.HORSE -> play("mob_horse", 0.5f, rate())
+        MobKind.WOLF -> play("mob_wolf", 0.5f, rate())
+        MobKind.RABBIT -> play("mob_rabbit", 0.35f, rate() * 1.15f)
+    }
+
     private fun digName(type: BlockType): String = when (type) {
         BlockType.STONE, BlockType.BRICK, BlockType.COAL, BlockType.IRON,
         BlockType.GOLD, BlockType.DIAMOND, BlockType.SANDSTONE,
-        BlockType.BEDROCK -> "dig_stone"
+        BlockType.BEDROCK, BlockType.COBBLESTONE, BlockType.OBSIDIAN,
+        BlockType.MOSS_STONE -> "dig_stone"
         BlockType.WOOD, BlockType.PLANKS -> "dig_wood"
-        BlockType.SAND -> "dig_sand"
-        BlockType.GLASS -> "dig_glass"
+        BlockType.SAND, BlockType.GRAVEL, BlockType.CLAY -> "dig_sand"
+        BlockType.GLASS, BlockType.ICE -> "dig_glass"
         else -> "dig_grass"
     }
 
     private fun stepName(type: BlockType): String = when (type) {
         BlockType.STONE, BlockType.BRICK, BlockType.COAL, BlockType.IRON,
         BlockType.GOLD, BlockType.DIAMOND, BlockType.SANDSTONE,
-        BlockType.BEDROCK, BlockType.GLASS -> "step_stone"
+        BlockType.BEDROCK, BlockType.GLASS, BlockType.COBBLESTONE,
+        BlockType.OBSIDIAN, BlockType.MOSS_STONE -> "step_stone"
         BlockType.WOOD, BlockType.PLANKS -> "step_wood"
-        BlockType.SAND -> "step_sand"
-        BlockType.SNOW -> "step_snow"
+        BlockType.SAND, BlockType.GRAVEL, BlockType.CLAY -> "step_sand"
+        BlockType.SNOW, BlockType.ICE -> "step_snow"
         else -> "step_grass"
     }
 
