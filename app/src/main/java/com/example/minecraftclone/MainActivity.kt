@@ -182,6 +182,7 @@ class MainActivity : Activity() {
                 .show()
         }
         pauseOverlay.onMenu = { saveAndExit() }
+        pauseOverlay.onLog = { CrashLog.share(this) }
         root.addView(pauseOverlay, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 

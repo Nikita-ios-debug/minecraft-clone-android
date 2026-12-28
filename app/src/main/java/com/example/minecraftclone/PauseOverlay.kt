@@ -17,6 +17,7 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
     var onSettings: (() -> Unit)? = null
     var onHelp: (() -> Unit)? = null
     var onStats: (() -> Unit)? = null
+    var onLog: (() -> Unit)? = null
     var onHome: (() -> Unit)? = null
     var onMenu: (() -> Unit)? = null
 
@@ -56,6 +57,8 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
         card.addView(pair(context,
             "🏠  На спавн" to { onHome?.invoke() },
             "🚪  В меню" to { onMenu?.invoke() }, Palette.DANGER))
+        // One tap sends errors.log to the developer, from the phone.
+        card.addView(wide(context, "📄  Отправить лог", Palette.BLUE) { onLog?.invoke() })
 
         // Centred card that scrolls when the screen is short, for example
         // in landscape on a small phone.

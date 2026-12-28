@@ -1,7 +1,10 @@
 package com.example.minecraftclone
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
+import android.widget.Toast
+import androidx.core.content.FileProvider
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,6 +31,27 @@ object CrashLog {
     // Short note, for errors that do not stop the game.
     fun note(context: Context, message: String) {
         write(context.applicationContext, message)
+    }
+
+    // Opens the Android share sheet with errors.log, so the phone can send it.
+    fun share(context: Context) {
+        try {
+            val file = File(context.filesDir, NAME)
+            if (!file.exists()) {
+                file.parentFile?.mkdirs()
+                file.writeText("Лог пуст: ошибок не было\n")
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "BlockCraft: лог ошибок")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(send, "Отправить лог"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "Не удалось отправить лог: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun write(context: Context, message: String) {
