@@ -156,6 +156,9 @@ fun Context.scrollWrap(content: View): ScrollView = ScrollView(this).apply {
 // Full screen without the system bars, cutout allowed, shared by menu and game.
 fun Activity.applyImmersive() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    // The window makes its decor view here. The insets controller needs it,
+    // and this call can come before setContentView.
+    val decor = window.decorView
     // Draw over the notch and the gesture bar area.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         window.attributes = window.attributes.apply {
@@ -169,13 +172,15 @@ fun Activity.applyImmersive() {
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.setDecorFitsSystemWindows(false)
-        window.insetsController?.let {
+        // Read the controller from the view: window.insetsController crashes
+        // when the decor view is not ready yet.
+        decor.windowInsetsController?.let {
             it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     } else {
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (
+        decor.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
