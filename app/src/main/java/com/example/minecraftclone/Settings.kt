@@ -47,6 +47,13 @@ object Settings {
         prefs(context).edit().putFloat("music", value.coerceIn(0f, 1f)).apply()
     }
 
+    // Night enemies: zombies that hunt the player in the dark.
+    fun enemies(context: Context): Boolean = prefs(context).getBoolean("enemies", true)
+
+    fun setEnemies(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("enemies", on).apply()
+    }
+
     // A short vibration when a block falls.
     fun vibration(context: Context): Boolean = prefs(context).getBoolean("vibrate", true)
 

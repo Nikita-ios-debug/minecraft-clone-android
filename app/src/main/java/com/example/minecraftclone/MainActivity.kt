@@ -238,6 +238,7 @@ class MainActivity : Activity() {
         SoundManager.applyMusicVolume()
         Vibrate.enabled = Settings.vibration(this)
         engine.autoJump = Settings.autoJump(this)
+        engine.enemiesEnabled = Settings.enemies(this)
         engine.setRenderDistance(Settings.renderDistance(this))
     }
 

@@ -58,7 +58,9 @@ object SoundManager {
         "ambient_drip" to R.raw.ambient_drip,
         "ambient_wind" to R.raw.ambient_wind,
         "music_day" to R.raw.music_day,
-        "music_night" to R.raw.music_night
+        "music_night" to R.raw.music_night,
+        "mob_zombie" to R.raw.mob_zombie,
+        "player_hurt" to R.raw.player_hurt
     )
 
     fun init(context: Context) {
@@ -174,7 +176,11 @@ object SoundManager {
         MobKind.HORSE -> play("mob_horse", 0.5f, rate())
         MobKind.WOLF -> play("mob_wolf", 0.5f, rate())
         MobKind.RABBIT -> play("mob_rabbit", 0.35f, rate() * 1.15f)
+        MobKind.ZOMBIE -> play("mob_zombie", 0.6f, rate())
     }
+
+    // The player takes a hit.
+    fun playHurt() = play("player_hurt", 0.8f, rate())
 
     private fun digName(type: BlockType): String = when (type) {
         BlockType.STONE, BlockType.BRICK, BlockType.COAL, BlockType.IRON,

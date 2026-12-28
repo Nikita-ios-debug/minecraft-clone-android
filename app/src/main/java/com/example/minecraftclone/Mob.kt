@@ -3,15 +3,22 @@ package com.example.minecraftclone
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Animals walk on the surface and turn now and then.
-enum class MobKind(val color: Int, val height: Float, val width: Float, val speed: Float) {
+// Animals walk on the surface and turn now and then. Zombies hunt the player.
+enum class MobKind(
+    val color: Int,
+    val height: Float,
+    val width: Float,
+    val speed: Float,
+    val hostile: Boolean = false
+) {
     PIG(0xFFE7A2A8.toInt(), 0.55f, 0.8f, 1.2f),
     SHEEP(0xFFF2F2F2.toInt(), 0.75f, 0.9f, 1.3f),
     COW(0xFF8B5A2B.toInt(), 0.85f, 1f, 1.3f),
     CHICKEN(0xFFF5F0DC.toInt(), 0.4f, 0.5f, 1.7f),
     HORSE(0xFF6B4A2B.toInt(), 1.0f, 1.1f, 2.1f),
     WOLF(0xFFBFC3C9.toInt(), 0.6f, 0.7f, 2.0f),
-    RABBIT(0xFFD8CBD0.toInt(), 0.3f, 0.4f, 2.4f)
+    RABBIT(0xFFD8CBD0.toInt(), 0.3f, 0.4f, 2.4f),
+    ZOMBIE(0xFF5C7A4A.toInt(), 0.95f, 0.7f, 2.2f, hostile = true)
 }
 
 class Mob(var x: Float, var z: Float, val kind: MobKind, val baby: Boolean = false) {
@@ -24,6 +31,8 @@ class Mob(var x: Float, var z: Float, val kind: MobKind, val baby: Boolean = fal
         private set
     private var wait = 0f
     private var moving = false
+    // Seconds until this mob can hit the player again.
+    var attackCooldown = 0f
     private val rnd = java.util.Random()
 
     fun spawnAt(px: Float, pz: Float, groundY: Float) {
@@ -46,6 +55,19 @@ class Mob(var x: Float, var z: Float, val kind: MobKind, val baby: Boolean = fal
         yaw = Math.atan2((x - px).toDouble(), (z - pz).toDouble()).toFloat()
         moving = true
         wait = 1.5f
+    }
+
+    // One step in the current direction, without the waiting of a calm animal.
+    fun step(dt: Float) {
+        x += sin(yaw.toDouble()).toFloat() * kind.speed * dt
+        z += cos(yaw.toDouble()).toFloat() * kind.speed * dt
+        phase += dt * kind.speed * 4f
+    }
+
+    // Turn to the player and walk at it.
+    fun chase(px: Float, pz: Float, dt: Float) {
+        yaw = Math.atan2((px - x).toDouble(), (pz - z).toDouble()).toFloat()
+        step(dt)
     }
 
     // Returns true when the mob moved.

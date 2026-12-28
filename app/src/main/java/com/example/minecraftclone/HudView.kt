@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 
@@ -54,7 +55,12 @@ class HudView(context: Context) : View(context) {
     private var placed = 0
     private var broken = 0
     private var distance = 0f
+    private var health = 20f
     private var selectedIcon: Bitmap? = null
+
+    // Hearts: ten of them, two health points each.
+    private val heartPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val heartPath = Path()
 
     override fun onDraw(canvas: Canvas) {
         if (!showHud) return
@@ -80,12 +86,53 @@ class HudView(context: Context) : View(context) {
             ty += lineHeight
         }
 
+        drawHearts(canvas)
+
         // The picture of the block in the hand, on the right side of the panel.
         selectedIcon?.let { icon ->
             val ix = right - iconSize - 10f * density
             val iy = top + 10f * density
             iconRect.set(ix, iy, ix + iconSize, iy + iconSize)
             canvas.drawBitmap(icon, null, iconRect, iconPaint)
+        }
+    }
+
+    // Ten hearts at the top of the screen. A half heart is one point left.
+    private fun drawHearts(canvas: Canvas) {
+        val hearts = 10
+        val w = 18f * density
+        val h = 16f * density
+        val gap = 4f * density
+        val totalW = hearts * w + (hearts - 1) * gap
+        var x = (width - totalW) / 2f
+        val y = 8f * density
+        val full = health / 20f * hearts
+
+        for (i in 0 until hearts) {
+            val fill = (full - i).coerceIn(0f, 1f)
+            heartPath.reset()
+            heartPath.moveTo(x + w / 2f, y + h * 0.98f)
+            heartPath.cubicTo(x - w * 0.1f, y + h * 0.62f,
+                x + w * 0.12f, y + h * 0.02f, x + w / 2f, y + h * 0.32f)
+            heartPath.cubicTo(x + w * 0.88f, y + h * 0.02f,
+                x + w * 1.1f, y + h * 0.62f, x + w / 2f, y + h * 0.98f)
+            heartPath.close()
+
+            // Empty part first, so the shape is always visible.
+            heartPaint.color = Color.argb(190, 46, 14, 20)
+            canvas.drawPath(heartPath, heartPaint)
+
+            if (fill >= 0.99f) {
+                heartPaint.color = Color.rgb(232, 56, 64)
+                canvas.drawPath(heartPath, heartPaint)
+            } else if (fill > 0.01f) {
+                canvas.save()
+                canvas.clipRect(x, y, x + w / 2f, y + h)
+                heartPaint.color = Color.rgb(232, 56, 64)
+                canvas.drawPath(heartPath, heartPaint)
+                canvas.restore()
+            }
+            x += w + gap
         }
     }
 
@@ -101,6 +148,7 @@ class HudView(context: Context) : View(context) {
         if (targetName.isNotEmpty()) lines.add("Цель: %s".format(targetName))
         if (showFps) lines.add("FPS: %d".format(fps))
         if (creative) lines.add("Режим: творческий")
+        lines.add("Здоровье: %d/20".format(health.toInt()))
         lines.add("Пройдено: %d м".format(distance.toInt()))
         lines.add("Собрано: %d  Сломано: %d".format(placed, broken))
         lines.add("Графика: %s  Звук: %s".format(qualityName, if (soundOn) "вкл" else "выкл"))
@@ -117,7 +165,7 @@ class HudView(context: Context) : View(context) {
         target: String, quality: Int, soundOn: Boolean, day: Int,
         showHud: Boolean, showFps: Boolean, worldName: String, underwater: Boolean,
         savedAt: Long, showCoords: Boolean, creative: Boolean,
-        placed: Int, broken: Int, distance: Float
+        placed: Int, broken: Int, distance: Float, health: Float
     ) {
         playerX = px; playerY = py; playerZ = pz
         this.time = time
@@ -146,6 +194,7 @@ class HudView(context: Context) : View(context) {
         this.placed = placed
         this.broken = broken
         this.distance = distance
+        this.health = health
         selectedIcon = TexturePack.bitmap(context, TexturePack.icon(block))
         invalidate()
     }

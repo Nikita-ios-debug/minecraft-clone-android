@@ -182,6 +182,9 @@ object SettingsDialog {
         panel.addView(checkBox(context, "Автосохранение каждые 30 секунд", Settings.autoSave(context)) {
             Settings.setAutoSave(context, it)
         }, blockParams(context))
+        panel.addView(checkBox(context, "Ночные враги (зомби)", Settings.enemies(context)) {
+            Settings.setEnemies(context, it)
+        }, blockParams(context))
         panel.addView(checkBox(context, "Авто-прыжок на ступеньку", Settings.autoJump(context)) {
             Settings.setAutoJump(context, it)
         }, blockParams(context))

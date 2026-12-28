@@ -72,6 +72,17 @@ class GameEngine(
     @Volatile
     private var distanceWalked = 0f
 
+    // Player health: 20 points, one heart is 2 points.
+    private var health = MAX_HEALTH
+    private var lastDamageAt = 0L
+    private var lastRegenAt = 0L
+    private var lastEnemySpawn = 0L
+    @Volatile
+    private var deaths = 0
+    // The player can turn the night enemies off in the settings.
+    @Volatile
+    var enemiesEnabled = true
+
     // The game stops updating while the pause screen is open.
     @Volatile
     private var paused = false
@@ -219,6 +230,8 @@ class GameEngine(
             append("Пройдено: ").append(distanceWalked.toInt()).append(" м (")
             append(minutes).append(" мин)")
             append("\nРежим: ").append(if (creative) "творческий" else "выживание")
+            append("\nЗдоровье: ").append(health.toInt()).append('/').append(MAX_HEALTH.toInt())
+            append("\nСмертей: ").append(deaths)
             append("\nFPS: ").append(currentFps)
         }
     }
@@ -296,6 +309,7 @@ class GameEngine(
         var savedPlaced = 0
         var savedBroken = 0
         var savedDistance = 0f
+        var savedHealth = MAX_HEALTH
         SaveManager.load(context, worldId)?.let { save ->
             if (save.seed != 0) seed = save.seed
             savedPos = floatArrayOf(save.px, save.py, save.pz)
@@ -304,6 +318,7 @@ class GameEngine(
             savedPlaced = save.placed
             savedBroken = save.broken
             savedDistance = save.distance
+            savedHealth = save.health
             player.yaw = save.yaw
             player.pitch = save.pitch
             val idx = inventory.blockTypes.indexOf(save.selected)
@@ -323,6 +338,8 @@ class GameEngine(
         placedCount = savedPlaced
         brokenCount = savedBroken
         distanceWalked = savedDistance
+        health = savedHealth.coerceIn(1f, MAX_HEALTH)
+        enemiesEnabled = Settings.enemies(context)
         lastDayTime = dayNight.timeOfDay
         chunkRenderer = ChunkRenderer(world, context)
 
@@ -597,10 +614,11 @@ class GameEngine(
         val placed = placedCount
         val broken = brokenCount
         val distance = distanceWalked
+        val hp = health
         surfaceView.post {
             hud.update(px, py, pz, time, clock, biome, selected, fps, count,
                 facing, speed, target, quality, soundOn, day, hudOn, fpsOn,
-                world, underwater, savedAt, coordsOn, creativeOn, placed, broken, distance)
+                world, underwater, savedAt, coordsOn, creativeOn, placed, broken, distance, hp)
         }
     }
 
@@ -715,6 +733,7 @@ class GameEngine(
 
         applyPhysics(dt)
         if (autoJump) tryAutoJump()
+        updateHealth()
         // Distance walked, for the information panel and the save file.
         val stepX = player.x - wasX
         val stepZ = player.z - wasZ
@@ -734,6 +753,7 @@ class GameEngine(
         updateBreaking(dt)
         updateSteps(dt, running)
         updateMobs(dt)
+        updateEnemies()
         updateAmbient()
 
         val now = System.currentTimeMillis()
@@ -870,6 +890,76 @@ class GameEngine(
         SoundManager.playStep(ground, running)
     }
 
+    // Health: slow healing, then the hearts come back one by one.
+    private fun updateHealth() {
+        if (creative) {
+            health = MAX_HEALTH
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (health < MAX_HEALTH && now - lastDamageAt > 8000 && now - lastRegenAt > 2000) {
+            lastRegenAt = now
+            health = (health + 1f).coerceAtMost(MAX_HEALTH)
+        }
+    }
+
+    // One source of damage for falls and for enemies.
+    private fun damagePlayer(amount: Float) {
+        if (creative || amount <= 0f) return
+        health = (health - amount).coerceAtLeast(0f)
+        lastDamageAt = System.currentTimeMillis()
+        SoundManager.playHurt()
+        Vibrate.breakTick(context)
+        if (health <= 0f) respawn()
+    }
+
+    // Death: back to the spawn point with full health. The world stays as it is.
+    private fun respawn() {
+        deaths++
+        health = MAX_HEALTH
+        teleportToSpawn()
+        surfaceView.post {
+            android.widget.Toast.makeText(context, "Вы погибли. Возврат на спавн.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+        Thread { saveWorld() }.start()
+    }
+
+    private fun enemyLimit(): Int = when (qualityLevel) {
+        0 -> 2
+        1 -> 3
+        else -> 5
+    }
+
+    // Zombies come out at night and burn away in the morning.
+    private fun updateEnemies() {
+        if (!enemiesEnabled) return
+        val now = System.currentTimeMillis()
+        if (now - lastEnemySpawn < 2500) return
+        lastEnemySpawn = now
+
+        if (!dayNight.isNight()) {
+            mobs.removeAll { it.kind.hostile }
+            return
+        }
+        val count = mobs.count { it.kind.hostile }
+        if (count >= enemyLimit()) return
+        val rnd = ThreadLocalRandom.current()
+        val angle = rnd.nextFloat() * 6.283f
+        val distance = 12f + rnd.nextFloat() * 12f
+        val x = player.x + Math.sin(angle.toDouble()).toFloat() * distance
+        val z = player.z + Math.cos(angle.toDouble()).toFloat() * distance
+        val ground = generator.surfaceHeight(floorInt(x), floorInt(z))
+        if (ground <= WorldGenerator.SEA_LEVEL) return
+        // The feet must stand on solid ground and the body must have room.
+        if (!world.getBlock(floorInt(x), ground, floorInt(z)).isSolid) return
+        if (world.getBlock(floorInt(x), ground + 1, floorInt(z)).isSolid) return
+        if (world.getBlock(floorInt(x), ground + 2, floorInt(z)).isSolid) return
+        val mob = Mob(x, z, MobKind.ZOMBIE)
+        mob.spawnAt(x, z, ground + 0.5f)
+        mobs.add(mob)
+    }
+
     private fun mobLimit(): Int = when (qualityLevel) {
         0 -> 6
         1 -> 10
@@ -884,6 +974,10 @@ class GameEngine(
             maxOf(Math.abs(floorInt(it.x) / 16 - pc.x), Math.abs(floorInt(it.z) / 16 - pc.z)) > maxDistance
         }
         for (mob in mobs) {
+            if (mob.kind.hostile) {
+                updateZombie(mob, dt)
+                continue
+            }
             // An animal runs away when the player comes too close.
             val pdx = mob.x - player.x
             val pdz = mob.z - player.z
@@ -923,6 +1017,46 @@ class GameEngine(
             val dx = mob.x - player.x
             val dz = mob.z - player.z
             if (dx * dx + dz * dz < 18f * 18f) SoundManager.playMob(mob.kind)
+        }
+    }
+
+    // A zombie walks at the player, stops at arm length and hits now and then.
+    private fun updateZombie(mob: Mob, dt: Float) {
+        mob.attackCooldown = (mob.attackCooldown - dt).coerceAtLeast(0f)
+        val dx = player.x - mob.x
+        val dz = player.z - mob.z
+        val distance2 = dx * dx + dz * dz
+
+        if (distance2 > 22f * 22f) {
+            // Too far: walk at random like a lost animal.
+            mob.update(dt)
+        } else if (distance2 > 1.6f) {
+            // Look one step ahead: no walking into water or off a cliff.
+            val yaw = Math.atan2(dx.toDouble(), dz.toDouble()).toFloat()
+            val nextX = mob.x + Math.sin(yaw.toDouble()).toFloat() * 0.6f
+            val nextZ = mob.z + Math.cos(yaw.toDouble()).toFloat() * 0.6f
+            val ahead = generator.surfaceHeight(floorInt(nextX), floorInt(nextZ))
+            val own = generator.surfaceHeight(floorInt(mob.x), floorInt(mob.z))
+            if (ahead > WorldGenerator.SEA_LEVEL && own - ahead <= 2) {
+                mob.chase(player.x, player.z, dt)
+            }
+        } else if (mob.attackCooldown <= 0f) {
+            mob.attackCooldown = 1.2f
+            damagePlayer(3f)
+        }
+
+        // Stand on the ground.
+        val ground = generator.surfaceHeight(floorInt(mob.x), floorInt(mob.z))
+        if (ground > WorldGenerator.SEA_LEVEL) {
+            val targetY = ground + 0.5f
+            mob.y += (targetY - mob.y) * 0.25f
+        }
+
+        // A growl now and then, only when the zombie is close.
+        val now = System.currentTimeMillis()
+        if (now - lastMobSound > 7000 && distance2 < 12f * 12f) {
+            lastMobSound = now
+            SoundManager.playMob(MobKind.ZOMBIE)
         }
     }
 
@@ -974,7 +1108,12 @@ class GameEngine(
             player.y = newY
             player.isGrounded = false
         } else {
-            if (player.vy < 0f) player.isGrounded = true
+            if (player.vy < 0f) {
+                player.isGrounded = true
+                // A fall from more than about four blocks hurts.
+                val fall = -player.vy
+                if (fall > 14f) damagePlayer((fall - 14f) * 0.9f)
+            }
             player.vy = 0f
         }
     }
@@ -1204,7 +1343,8 @@ class GameEngine(
             day = if (::dayNight.isInitialized) dayNight.dayNumber else 1,
             placed = placedCount,
             broken = brokenCount,
-            distance = distanceWalked
+            distance = distanceWalked,
+            health = health
         )
         lastSavedAt = System.currentTimeMillis()
     }
@@ -1247,6 +1387,9 @@ class GameEngine(
     private fun floorInt(v: Float): Int = Math.floor(v.toDouble()).toInt()
 
     companion object {
+        // Ten hearts, two points each.
+        const val MAX_HEALTH = 20f
+
         const val VERTEX_SHADER = """
             #version 300 es
             layout(location=0) in vec3 aPos;

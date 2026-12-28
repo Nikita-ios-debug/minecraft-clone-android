@@ -17,7 +17,8 @@ object SaveManager {
     fun save(
         context: Context, worldId: String, world: World, player: Player,
         selected: BlockType, seed: Int, blockCounts: IntArray = IntArray(0),
-        day: Int = 1, placed: Int = 0, broken: Int = 0, distance: Float = 0f
+        day: Int = 1, placed: Int = 0, broken: Int = 0, distance: Float = 0f,
+        health: Float = 20f
     ) {
         val prefs = prefs(context, worldId)
         val root = JSONObject()
@@ -41,6 +42,8 @@ object SaveManager {
         root.put("placed", placed)
         root.put("broken", broken)
         root.put("dist", distance.toDouble())
+        // Player health. Older saves have no such field and start with full hearts.
+        root.put("hp", health.toDouble())
         root.put("ver", SAVE_VERSION)
         root.put("time", System.currentTimeMillis())
         // Block supply of the inventory. Without it every block count resets on start.
@@ -123,7 +126,8 @@ object SaveManager {
         val yaw: Float, val pitch: Float,
         val selected: BlockType, val seed: Int,
         val blockCounts: IntArray,
-        val day: Int = 1, val placed: Int = 0, val broken: Int = 0, val distance: Float = 0f
+        val day: Int = 1, val placed: Int = 0, val broken: Int = 0, val distance: Float = 0f,
+        val health: Float = 20f
     )
 
     fun load(context: Context, worldId: String): SaveData? {
@@ -156,7 +160,8 @@ object SaveManager {
                 root.optInt("day", 1),
                 root.optInt("placed", 0),
                 root.optInt("broken", 0),
-                root.optDouble("dist", 0.0).toFloat()
+                root.optDouble("dist", 0.0).toFloat(),
+                root.optDouble("hp", 20.0).toFloat()
             )
         } catch (e: Exception) {
             // Keep the unreadable data: the next save would overwrite it.
