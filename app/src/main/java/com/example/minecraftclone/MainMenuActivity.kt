@@ -3,11 +3,13 @@ package com.example.minecraftclone
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -16,7 +18,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
 class MainMenuActivity : Activity() {
@@ -29,18 +30,11 @@ class MainMenuActivity : Activity() {
         applyImmersive()
         CrashLog.install(this)
 
-        val root = FrameLayout(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    0xFF071324.toInt(),
-                    0xFF123252.toInt(),
-                    0xFF1D5A66.toInt(),
-                    0xFF24603A.toInt(),
-                    0xFF0F2A18.toInt()
-                )
-            )
-        }
+        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        val root = FrameLayout(this)
+        root.addView(MenuBackdropView(this), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.setOnApplyWindowInsetsListener { view, insets ->
             val top: Int
             val bottom: Int
@@ -59,10 +53,10 @@ class MainMenuActivity : Activity() {
             insets
         }
 
-        val column = LinearLayout(this).apply {
+        // Left side in landscape, top part in portrait: logo, name, tagline.
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
         }
 
         val logo = ImageView(this).apply {
@@ -70,20 +64,21 @@ class MainMenuActivity : Activity() {
             adjustViewBounds = true
             contentDescription = getString(R.string.app_name)
         }
-        column.addView(logo, LinearLayout.LayoutParams(dp(84f), dp(84f)))
+        val logoSize = dp(if (wide) 64f else 84f)
+        header.addView(logo, LinearLayout.LayoutParams(logoSize, logoSize))
 
         val title = TextView(this).apply {
             text = getString(R.string.menu_title)
             setTextColor(Palette.TEXT)
-            textSize = 36f
+            textSize = if (wide) 34f else 36f
             isAllCaps = false
             letterSpacing = 0.06f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             gravity = Gravity.CENTER
             setShadowLayer(8f, 0f, 3f, Color.BLACK)
-            setPadding(0, dp(10f), 0, 0)
+            setPadding(0, dp(if (wide) 6f else 10f), 0, 0)
         }
-        column.addView(title)
+        header.addView(title)
 
         val subtitle = TextView(this).apply {
             text = getString(R.string.menu_subtitle)
@@ -91,12 +86,12 @@ class MainMenuActivity : Activity() {
             textSize = 11f
             letterSpacing = 0.22f
             gravity = Gravity.CENTER
-            setPadding(0, dp(2f), 0, dp(18f))
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
+            setPadding(0, dp(2f), 0, dp(if (wide) 8f else 18f))
         }
-        column.addView(subtitle)
+        header.addView(subtitle)
 
         val card = card(24f)
-        column.addView(card, LinearLayout.LayoutParams(cardWidth(), LinearLayout.LayoutParams.WRAP_CONTENT))
 
         playButton = panelButton(getString(R.string.menu_play), Palette.ACCENT, 19f).apply {
             setTextColor(Palette.TEXT)
@@ -109,6 +104,8 @@ class MainMenuActivity : Activity() {
         val playParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58f))
         playParams.bottomMargin = dp(10f)
         card.addView(playButton, playParams)
+        playButton.maxLines = 1
+        playButton.ellipsize = TextUtils.TruncateAt.END
 
         worldButton = panelButton(getString(R.string.menu_worlds), Palette.BLUE, 15f).apply {
             setOnClickListener {
@@ -140,23 +137,58 @@ class MainMenuActivity : Activity() {
             setTextColor(Palette.TEXT_DIM)
             textSize = 11f
             gravity = Gravity.CENTER
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
             setPadding(0, dp(16f), 0, 0)
         }
-        column.addView(footer)
 
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(column)
+        if (wide) {
+            // Landscape: logo and name on the left, the buttons on the right.
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(28f), dp(10f), dp(28f), dp(10f))
+            }
+            row.addView(header, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+            val side = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            side.addView(card, LinearLayout.LayoutParams(
+                cardWidth(), LinearLayout.LayoutParams.WRAP_CONTENT))
+            side.addView(footer)
+            val sideParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            sideParams.marginStart = dp(16f)
+            row.addView(side, sideParams)
+
+            root.addView(row, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        } else {
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
+            }
+            column.addView(header)
+            column.addView(card, LinearLayout.LayoutParams(
+                cardWidth(), LinearLayout.LayoutParams.WRAP_CONTENT))
+            column.addView(footer)
+            root.addView(column, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
-        root.addView(scroll, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         updatePlayButton()
     }
 
+    // Width of the button card: one column in portrait, half of the screen in landscape.
     private fun cardWidth(): Int {
         val screenDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
-        return dp(minOf(340, maxOf(240, screenDp - 48)).toFloat())
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val room = if (landscape) screenDp / 2 - 56 else screenDp - 48
+        val limit = if (landscape) 420 else 340
+        return dp(minOf(limit, maxOf(240, room)).toFloat())
     }
 
     // Two buttons in one row.
