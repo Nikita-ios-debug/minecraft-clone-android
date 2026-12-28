@@ -1,0 +1,86 @@
+package com.example.minecraftclone
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+// The tool bag: choose the tool for the hand and look at the points left.
+object ToolsDialog {
+    fun show(
+        activity: Activity,
+        count: (ItemType) -> Int,
+        durability: (ItemType) -> Int,
+        held: ItemType?,
+        onPick: (ItemType?) -> Unit
+    ) {
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(activity.dp(16f), activity.dp(12f), activity.dp(16f), activity.dp(8f))
+        }
+
+        // Ingots and other plain material, one short line.
+        val materials = ItemType.values().filter { !it.isTool && count(it) > 0 }
+        if (materials.isNotEmpty()) {
+            root.addView(TextView(activity).apply {
+                text = materials.joinToString("   ") { "${it.displayName} x${count(it)}" }
+                setTextColor(Color.parseColor("#8FA6C8"))
+                textSize = 13f
+                setPadding(0, 0, 0, activity.dp(8f))
+            })
+        }
+
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(activity).apply { addView(list) })
+
+        var dialog: AlertDialog? = null
+        var shown = 0
+        for (type in ItemType.values()) {
+            if (!type.isTool) continue
+            val have = count(type)
+            if (have <= 0) continue
+            shown++
+            val points = durability(type)
+            val mark = if (type == held) "   ✔ в руке" else ""
+            val row = activity.panelButton(
+                "${type.icon} ${type.displayName}   $points/${type.durability}   x$have$mark",
+                textSizeSp = 15f)
+            row.setOnClickListener {
+                SoundManager.playClick()
+                // A second tap puts the tool away.
+                onPick(if (type == held) null else type)
+                dialog?.dismiss()
+            }
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            params.bottomMargin = activity.dp(8f)
+            list.addView(row, params)
+        }
+
+        if (shown == 0) {
+            list.addView(TextView(activity).apply {
+                text = "Инструментов нет. Сделайте их в крафте: 3 доски или 3 булыжника."
+                setTextColor(Color.WHITE)
+                textSize = 15f
+            })
+        }
+
+        if (held != null) {
+            val away = activity.panelButton("Убрать инструмент", Color.rgb(70, 40, 40), 14f)
+            away.setOnClickListener {
+                SoundManager.playClick()
+                onPick(null)
+                dialog?.dismiss()
+            }
+            root.addView(away)
+        }
+
+        dialog = AlertDialog.Builder(activity)
+            .setTitle("🛠 Инструменты")
+            .setView(root)
+            .setPositiveButton("Закрыть", null)
+            .show()
+    }
+}

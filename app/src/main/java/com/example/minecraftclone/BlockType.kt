@@ -44,7 +44,8 @@ enum class BlockType(val id: Int, val displayName: String) {
     MOSSY_COBBLE(38, "Мшистый булыжник"),
     BASALT(39, "Вулканический камень"),
     ANVIL(40, "Наковальня"),
-    TORCH(41, "Факел");
+    TORCH(41, "Факел"),
+    FURNACE(42, "Печь");
 
     val isSolid: Boolean
         get() = this != AIR && this != WATER && this != TALL_GRASS && this != FLOWER &&
@@ -65,6 +66,7 @@ enum class BlockType(val id: Int, val displayName: String) {
             HAY, BOOKSHELF, DIRT_PATH -> 0.3f
             SNOW_BLOCK -> 0.25f
             BASALT -> 1.2f
+            FURNACE -> 1.2f
             ANVIL -> 1.5f
             COAL, IRON, GOLD, DIAMOND -> 1.4f
             OBSIDIAN -> 3.0f
@@ -118,6 +120,7 @@ enum class BlockType(val id: Int, val displayName: String) {
         BASALT -> Color.rgb(62, 58, 62)
         ANVIL -> Color.rgb(88, 88, 94)
         TORCH -> Color.rgb(238, 150, 40)
+        FURNACE -> Color.rgb(118, 118, 124)
     }
 
     // Fallback picture, used only when the PNG file in assets is missing.
@@ -479,6 +482,18 @@ enum class BlockType(val id: Int, val displayName: String) {
                     pixels[y * size + 8] = Color.rgb(246, 190, 60)
                 }
                 pixels[6 * size + 7] = Color.rgb(255, 250, 210)
+            }
+            FURNACE -> {
+                for (y in 0 until size) for (x in 0 until size) {
+                    val n = rnd.nextInt(9) - 4
+                    pixels[y * size + x] = when {
+                        y == 0 || x == 0 || y == size - 1 || x == size - 1 -> Color.rgb(74, 74, 80)
+                        y == 1 -> Color.rgb(152, 152, 158)
+                        y in 9..13 && x in 3..12 -> Color.rgb(38, 34, 36)
+                        y in 11..13 && x in 4..11 -> Color.rgb(196, 96, 30)
+                        else -> Color.rgb(118 + n, 118 + n, 124 + n)
+                    }
+                }
             }
             else -> {}
         }

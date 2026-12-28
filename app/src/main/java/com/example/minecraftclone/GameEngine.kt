@@ -33,6 +33,20 @@ class GameEngine(
     // Safe to read from the UI thread: the crafting screen shows these numbers.
     var blockCounts: AtomicIntegerArray = AtomicIntegerArray(BlockType.values().size)
 
+    // Tools and ingots. Same idea as blockCounts: the UI thread reads them.
+    val itemCounts = AtomicIntegerArray(ItemType.values().size)
+    private val itemDurability = AtomicIntegerArray(ItemType.values().size)
+
+    // The tool in the hand. Null means the bare hand.
+    @Volatile
+    var heldTool: ItemType? = null
+        private set
+
+    // Block under the crosshair this frame. The furnace button reads it.
+    @Volatile
+    var targetBlockType = BlockType.AIR
+        private set
+
     // Look speed from the settings.
     @Volatile
     var sensitivity = 1f
@@ -317,6 +331,8 @@ class GameEngine(
 
         var savedPos: FloatArray? = null
         var savedCounts: IntArray? = null
+        var savedItems: IntArray? = null
+        var savedDurability: IntArray? = null
         var savedDay = 1
         var savedPlaced = 0
         var savedBroken = 0
@@ -326,6 +342,8 @@ class GameEngine(
             if (save.seed != 0) seed = save.seed
             savedPos = floatArrayOf(save.px, save.py, save.pz)
             savedCounts = save.blockCounts
+            savedItems = save.itemCounts
+            savedDurability = save.itemDurability
             savedDay = save.day
             savedPlaced = save.placed
             savedBroken = save.broken
@@ -377,6 +395,19 @@ class GameEngine(
                     if (i < blockCounts.length()) blockCounts.set(i, maxOf(0, counts[i]))
                 }
             }
+        }
+
+        // Tools and ingots come back too. Older saves have none.
+        savedItems?.let { counts ->
+            for (i in counts.indices) {
+                if (i < itemCounts.length()) itemCounts.set(i, maxOf(0, counts[i]))
+            }
+        }
+        // A tool that was used keeps its points. A new tool is full.
+        for (type in ItemType.values()) {
+            if (!type.isTool || itemCounts.get(type.id) <= 0) continue
+            val saved = savedDurability?.getOrNull(type.id) ?: 0
+            itemDurability.set(type.id, if (saved in 1..type.durability) saved else type.durability)
         }
 
         // The player must stand on solid ground from the first frame: only the
@@ -634,10 +665,14 @@ class GameEngine(
         val broken = brokenCount
         val distance = distanceWalked
         val hp = health
+        val tool = heldTool?.let {
+            "${it.icon} ${it.displayName}  ${itemDurability.get(it.id)}/${it.durability}"
+        } ?: ""
         surfaceView.post {
             hud.update(px, py, pz, time, clock, biome, selected, fps, count,
                 facing, speed, target, quality, soundOn, day, hudOn, fpsOn,
-                world, underwater, savedAt, coordsOn, creativeOn, placed, broken, distance, hp)
+                world, underwater, savedAt, coordsOn, creativeOn, placed, broken, distance, hp,
+                tool)
         }
     }
 
@@ -768,7 +803,9 @@ class GameEngine(
         lastDayTime = dayNight.timeOfDay
 
         frameHit = raycast()
-        targetName = frameHit?.let { world.getBlock(it.pos).displayName } ?: ""
+        val hitBlock = frameHit?.let { world.getBlock(it.pos) } ?: BlockType.AIR
+        targetBlockType = hitBlock
+        targetName = if (hitBlock == BlockType.AIR) "" else hitBlock.displayName
         updateBreaking(dt)
         updateSteps(dt, running)
         updateMobs(dt)
@@ -936,7 +973,7 @@ class GameEngine(
             breakProgress = 0f
             breakSoundDelay = 0f
         }
-        breakProgress += dt / type.breakTime
+        breakProgress += dt * toolSpeed(type) / type.breakTime
         breakSoundDelay -= dt
         if (breakSoundDelay <= 0f) {
             breakSoundDelay = 0.22f
@@ -944,8 +981,32 @@ class GameEngine(
         }
         if (breakProgress >= 1f) {
             removeBlock(target, type)
+            wearTool(type)
             breakProgress = 0f
             breakTarget = null
+        }
+    }
+
+    // A matching tool mines faster. The bare hand is always speed 1.
+    private fun toolSpeed(type: BlockType): Float {
+        val tool = heldTool ?: return 1f
+        return if (tool.fits(type)) tool.speed else 1f
+    }
+
+    // A tool loses one point of durability for every block it breaks.
+    private fun wearTool(type: BlockType) {
+        val tool = heldTool ?: return
+        if (!tool.fits(type) || creative) return
+        val left = itemDurability.get(tool.id) - 1
+        itemDurability.set(tool.id, left.coerceAtLeast(0))
+        if (left > 0) return
+        // The tool is done: take it out of the bag.
+        itemCounts.set(tool.id, 0)
+        heldTool = null
+        val name = tool.displayName
+        surfaceView.post {
+            android.widget.Toast.makeText(context, "$name сломалась",
+                android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1395,6 +1456,46 @@ class GameEngine(
         }
     }
 
+    fun itemCount(type: ItemType): Int = itemCounts.get(type.id)
+
+    fun durabilityOf(type: ItemType): Int = itemDurability.get(type.id)
+
+    // Take a tool in the hand, or put it away with null.
+    fun selectTool(type: ItemType?) {
+        heldTool = if (type != null && itemCounts.get(type.id) > 0) type else null
+    }
+
+    // Build a tool. A new tool starts with full durability.
+    fun craftTool(recipe: ToolRecipe, done: (Boolean) -> Unit) {
+        surfaceView.queueEvent {
+            val blockOk = recipe.inputBlock?.let { blockCounts.get(it.id) >= recipe.inputCount } ?: true
+            val itemOk = recipe.inputItem?.let { itemCounts.get(it.id) >= recipe.inputCount } ?: true
+            val ok = blockOk && itemOk
+            if (ok) {
+                recipe.inputBlock?.let { blockCounts.addAndGet(it.id, -recipe.inputCount) }
+                recipe.inputItem?.let { itemCounts.addAndGet(it.id, -recipe.inputCount) }
+                itemCounts.addAndGet(recipe.output.id, 1)
+                itemDurability.set(recipe.output.id, recipe.output.durability)
+                // A new tool goes into the hand at once, so it is easy to find.
+                if (heldTool == null) heldTool = recipe.output
+            }
+            surfaceView.post { done(ok) }
+        }
+    }
+
+    // The furnace: one ore in, one ingot out. No fuel is needed yet.
+    fun smelt(recipe: SmeltRecipe, done: (Boolean) -> Unit) {
+        surfaceView.queueEvent {
+            val ok = blockCounts.get(recipe.input.id) >= recipe.inputCount
+            if (ok) {
+                blockCounts.addAndGet(recipe.input.id, -recipe.inputCount)
+                recipe.outputBlock?.let { blockCounts.addAndGet(it.id, recipe.outputCount) }
+                recipe.outputItem?.let { itemCounts.addAndGet(it.id, recipe.outputCount) }
+            }
+            surfaceView.post { done(ok) }
+        }
+    }
+
     // Block under the crosshair, within the reach of the player hand.
     private fun raycast(): RayHit? {
         player.eyeInto(eyeBuf)
@@ -1446,13 +1547,17 @@ class GameEngine(
     @Synchronized
     fun saveWorld() {
         val counts = IntArray(blockCounts.length()) { blockCounts.get(it) }
+        val items = IntArray(itemCounts.length()) { itemCounts.get(it) }
+        val durability = IntArray(itemDurability.length()) { itemDurability.get(it) }
         SaveManager.save(
             context, worldId, world, player, inventory.selectedType, seed, counts,
             day = if (::dayNight.isInitialized) dayNight.dayNumber else 1,
             placed = placedCount,
             broken = brokenCount,
             distance = distanceWalked,
-            health = health
+            health = health,
+            itemCounts = items,
+            itemDurability = durability
         )
         lastSavedAt = System.currentTimeMillis()
     }

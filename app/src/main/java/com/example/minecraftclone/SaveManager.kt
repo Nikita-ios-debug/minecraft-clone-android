@@ -9,7 +9,7 @@ object SaveManager {
     // A save that cannot be read is kept here instead of being lost for good.
     private const val KEY_BROKEN = "save_data_broken"
     // Format number of the save file. Older saves have no field and still load.
-    private const val SAVE_VERSION = 2
+    private const val SAVE_VERSION = 3
 
     private fun prefs(context: Context, worldId: String) =
         context.getSharedPreferences(WorldStore.prefsName(worldId), Context.MODE_PRIVATE)
@@ -18,7 +18,8 @@ object SaveManager {
         context: Context, worldId: String, world: World, player: Player,
         selected: BlockType, seed: Int, blockCounts: IntArray = IntArray(0),
         day: Int = 1, placed: Int = 0, broken: Int = 0, distance: Float = 0f,
-        health: Float = 20f
+        health: Float = 20f, itemCounts: IntArray = IntArray(0),
+        itemDurability: IntArray = IntArray(0)
     ) {
         val prefs = prefs(context, worldId)
         val root = JSONObject()
@@ -50,6 +51,13 @@ object SaveManager {
         val inv = JSONArray()
         for (c in blockCounts) inv.put(c)
         root.put("inv", inv)
+        // Tools and ingots, with the points left in every tool.
+        val items = JSONArray()
+        for (c in itemCounts) items.put(c)
+        root.put("items", items)
+        val dur = JSONArray()
+        for (d in itemDurability) dur.put(d)
+        root.put("toolDur", dur)
         // commit, not apply: the save runs on a worker thread and must be on disk
         // before the process can be killed.
         prefs.edit().putString(KEY_DATA, root.toString()).apply()
@@ -127,8 +135,17 @@ object SaveManager {
         val selected: BlockType, val seed: Int,
         val blockCounts: IntArray,
         val day: Int = 1, val placed: Int = 0, val broken: Int = 0, val distance: Float = 0f,
-        val health: Float = 20f
+        val health: Float = 20f,
+        val itemCounts: IntArray = IntArray(0),
+        val itemDurability: IntArray = IntArray(0)
     )
+
+    private fun readInts(arr: JSONArray?, size: Int): IntArray {
+        val out = IntArray(size) { 0 }
+        if (arr == null) return out
+        for (i in 0 until minOf(arr.length(), size)) out[i] = arr.optInt(i, 0)
+        return out
+    }
 
     fun load(context: Context, worldId: String): SaveData? {
         val prefs = prefs(context, worldId)
@@ -161,7 +178,9 @@ object SaveManager {
                 root.optInt("placed", 0),
                 root.optInt("broken", 0),
                 root.optDouble("dist", 0.0).toFloat(),
-                root.optDouble("hp", 20.0).toFloat()
+                root.optDouble("hp", 20.0).toFloat(),
+                readInts(root.optJSONArray("items"), ItemType.values().size),
+                readInts(root.optJSONArray("toolDur"), ItemType.values().size)
             )
         } catch (e: Exception) {
             // Keep the unreadable data: the next save would overwrite it.

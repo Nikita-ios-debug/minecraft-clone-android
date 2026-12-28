@@ -58,6 +58,7 @@ object TexturePack {
             BlockType.BASALT -> "basalt"
             BlockType.ANVIL -> "anvil"
             BlockType.TORCH -> "torch"
+            BlockType.FURNACE -> "furnace"
         }
     }
 

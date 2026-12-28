@@ -51,7 +51,9 @@ object Crafting {
         Recipe(BlockType.GRASS, 2, BlockType.DIRT_PATH, 2),
         Recipe(BlockType.DIRT, 2, BlockType.DIRT_PATH, 1),
         Recipe(BlockType.WOOD, 1, BlockType.TORCH, 4),
-        Recipe(BlockType.PLANKS, 1, BlockType.TORCH, 4)
+        Recipe(BlockType.PLANKS, 1, BlockType.TORCH, 4),
+        // 10.3 block
+        Recipe(BlockType.COBBLESTONE, 8, BlockType.FURNACE, 1)
     )
 
     // Three groups, so a long list is easy to read.
@@ -59,7 +61,7 @@ object Crafting {
         BlockType.PLANKS, BlockType.GLASS, BlockType.SANDSTONE, BlockType.BRICK,
         BlockType.COBBLESTONE, BlockType.STONE, BlockType.STONE_BRICK,
         BlockType.CARVED_STONE, BlockType.MOSSY_COBBLE, BlockType.BASALT,
-        BlockType.ANVIL, BlockType.SNOW_BLOCK, BlockType.TORCH
+        BlockType.ANVIL, BlockType.SNOW_BLOCK, BlockType.TORCH, BlockType.FURNACE
     )
     private val decor = setOf(
         BlockType.WOOL_WHITE, BlockType.WOOL_RED, BlockType.WOOL_BLUE,
@@ -76,10 +78,13 @@ object Crafting {
 
 object CraftDialog {
     // count reads the live block supply. craft runs on the GL thread and calls back.
+    // itemCount and craftTool do the same for the tools.
     fun show(
         activity: Activity,
         count: (BlockType) -> Int,
-        craft: (Recipe, (Boolean) -> Unit) -> Unit
+        craft: (Recipe, (Boolean) -> Unit) -> Unit,
+        itemCount: (ItemType) -> Int = { 0 },
+        craftTool: (ToolRecipe, (Boolean) -> Unit) -> Unit = { _, done -> done(false) }
     ) {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -87,7 +92,7 @@ object CraftDialog {
         }
 
         // Category row.
-        val categories = arrayOf("Все", "Постройка", "Декор", "Материалы")
+        val categories = arrayOf("Все", "Постройка", "Декор", "Материалы", "Инстр.")
         var category = 0
         // The list is filled later, after the category row and the search field exist.
         var update: () -> Unit = {}
@@ -109,7 +114,7 @@ object CraftDialog {
 
         // Search field for a block name.
         val search = EditText(activity).apply {
-            hint = "Поиск блока"
+            hint = "Поиск"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#8FA6C8"))
             textSize = 15f
@@ -120,8 +125,8 @@ object CraftDialog {
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(activity).apply { addView(list) })
 
-        fun label(recipe: Recipe): String =
-            "${recipe.title}   (есть: ${count(recipe.input)})"
+        fun matches(query: String, vararg names: String): Boolean =
+            query.isEmpty() || names.any { it.lowercase().contains(query) }
 
         update = {
             for ((i, b) in categoryButtons.withIndex()) {
@@ -130,37 +135,68 @@ object CraftDialog {
             list.removeAllViews()
             val query = search.text.toString().trim().lowercase()
             var shown = 0
-            for (recipe in Crafting.recipes) {
-                // 0 = all, 1 = build, 2 = decor, 3 = materials (recipes of the materials group).
-                val want = when (category) {
-                    0 -> -1
-                    3 -> 0
-                    else -> category
+            // 0 = all, 1 = build, 2 = decor, 3 = materials, 4 = tools.
+            if (category != 4) {
+                for (recipe in Crafting.recipes) {
+                    val want = when (category) {
+                        0 -> -1
+                        3 -> 0
+                        else -> category
+                    }
+                    if (want >= 0 && Crafting.category(recipe) != want) continue
+                    if (!matches(query, recipe.title, recipe.input.displayName,
+                            recipe.output.displayName)) continue
+                    shown++
+                    val can = count(recipe.input) >= recipe.inputCount
+                    val b = activity.panelButton("${recipe.title}   (есть: ${count(recipe.input)})",
+                        textSizeSp = 15f)
+                    b.isEnabled = can
+                    b.alpha = if (can) 1f else 0.45f
+                    b.setOnClickListener {
+                        craft(recipe) { ok ->
+                            report(activity, ok, recipe.output.displayName,
+                                recipe.input.displayName) { update() }
+                        }
+                    }
+                    // Long press makes five at once.
+                    b.setOnLongClickListener {
+                        repeat(5) {
+                            craft(recipe) { ok ->
+                                report(activity, ok, recipe.output.displayName,
+                                    recipe.input.displayName) { update() }
+                            }
+                        }
+                        true
+                    }
+                    val params = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    params.bottomMargin = activity.dp(8f)
+                    list.addView(b, params)
                 }
-                if (want >= 0 && Crafting.category(recipe) != want) continue
-                if (query.isNotEmpty() &&
-                    !recipe.title.lowercase().contains(query) &&
-                    !recipe.input.displayName.lowercase().contains(query) &&
-                    !recipe.output.displayName.lowercase().contains(query)
-                ) continue
-                shown++
-                val can = count(recipe.input) >= recipe.inputCount
-                val b = activity.panelButton(label(recipe), textSizeSp = 15f)
-                b.isEnabled = can
-                b.alpha = if (can) 1f else 0.45f
-                b.setOnClickListener {
-                    craft(recipe) { ok -> report(activity, recipe, ok) { update() } }
+            }
+            if (category == 0 || category == 4) {
+                for (recipe in Items.toolRecipes) {
+                    if (!matches(query, recipe.title, recipe.inputName,
+                            recipe.output.displayName)) continue
+                    shown++
+                    val have = recipe.inputBlock?.let { count(it) } ?: itemCount(recipe.inputItem!!)
+                    val can = have >= recipe.inputCount
+                    val b = activity.panelButton("${recipe.title}   (есть: $have)", textSizeSp = 15f)
+                    b.isEnabled = can
+                    b.alpha = if (can) 1f else 0.45f
+                    b.setOnClickListener {
+                        craftTool(recipe) { ok ->
+                            report(activity, ok, recipe.output.displayName,
+                                recipe.inputName) { update() }
+                        }
+                    }
+                    val params = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    params.bottomMargin = activity.dp(8f)
+                    list.addView(b, params)
                 }
-                // Long press makes five at once.
-                b.setOnLongClickListener {
-                    repeat(5) { craft(recipe) { ok -> report(activity, recipe, ok) { update() } } }
-                    true
-                }
-                val params = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                params.bottomMargin = activity.dp(8f)
-                list.addView(b, params)
             }
             if (shown == 0) {
                 list.addView(android.widget.TextView(activity).apply {
@@ -189,13 +225,16 @@ object CraftDialog {
     }
 
     // Small message after a craft. The list refreshes in both cases.
-    private fun report(activity: Activity, recipe: Recipe, ok: Boolean, after: () -> Unit) {
+    private fun report(
+        activity: Activity, ok: Boolean, outputName: String, inputName: String,
+        after: () -> Unit
+    ) {
         activity.runOnUiThread {
             if (ok) {
                 SoundManager.playCraft()
-                Toast.makeText(activity, "Готово: ${recipe.output.displayName}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "Готово: $outputName", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(activity, "Не хватает: ${recipe.input.displayName}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "Не хватает: $inputName", Toast.LENGTH_SHORT).show()
             }
             after()
         }

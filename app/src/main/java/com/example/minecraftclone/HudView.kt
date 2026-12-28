@@ -56,6 +56,7 @@ class HudView(context: Context) : View(context) {
     private var broken = 0
     private var distance = 0f
     private var health = 20f
+    private var toolName = ""
     private var selectedIcon: Bitmap? = null
 
     // Hearts: ten of them, two health points each.
@@ -149,6 +150,7 @@ class HudView(context: Context) : View(context) {
         if (showFps) lines.add("FPS: %d".format(fps))
         if (creative) lines.add("Режим: творческий")
         lines.add("Здоровье: %d/20".format(health.toInt()))
+        if (toolName.isNotEmpty()) lines.add("В руке: %s".format(toolName))
         lines.add("Пройдено: %d м".format(distance.toInt()))
         lines.add("Собрано: %d  Сломано: %d".format(placed, broken))
         lines.add("Графика: %s  Звук: %s".format(qualityName, if (soundOn) "вкл" else "выкл"))
@@ -165,7 +167,8 @@ class HudView(context: Context) : View(context) {
         target: String, quality: Int, soundOn: Boolean, day: Int,
         showHud: Boolean, showFps: Boolean, worldName: String, underwater: Boolean,
         savedAt: Long, showCoords: Boolean, creative: Boolean,
-        placed: Int, broken: Int, distance: Float, health: Float
+        placed: Int, broken: Int, distance: Float, health: Float,
+        tool: String = ""
     ) {
         playerX = px; playerY = py; playerZ = pz
         this.time = time
@@ -195,6 +198,7 @@ class HudView(context: Context) : View(context) {
         this.broken = broken
         this.distance = distance
         this.health = health
+        toolName = tool
         selectedIcon = TexturePack.bitmap(context, TexturePack.icon(block))
         invalidate()
     }

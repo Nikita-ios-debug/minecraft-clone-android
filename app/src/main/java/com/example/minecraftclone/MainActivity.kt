@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var runBtn: Button
     private lateinit var homeBtn: Button
     private lateinit var craftBtn: Button
+    private lateinit var toolBtn: Button
+    private lateinit var furnaceBtn: Button
     private lateinit var pauseBtn: Button
     private var runActive = false
     private var worldName = ""
@@ -99,6 +101,8 @@ class MainActivity : Activity() {
         }
         homeBtn = makeButton("🏠", "На спавн") { surfaceView.queueEvent { engine.teleportToSpawn() } }
         craftBtn = makeButton("🔨", "Крафт") { openCraft() }
+        toolBtn = makeButton("🛠", "Инструменты") { openTools() }
+        furnaceBtn = makeButton("🔥", "Печь") { openFurnace() }
         pauseBtn = makeButton("☰", "Пауза") { showPause() }
 
         root.addView(jumpBtn)
@@ -107,6 +111,8 @@ class MainActivity : Activity() {
         root.addView(runBtn)
         root.addView(homeBtn)
         root.addView(craftBtn)
+        root.addView(toolBtn)
+        root.addView(furnaceBtn)
         root.addView(pauseBtn)
 
         val crosshair = TextView(this).apply {
@@ -215,7 +221,34 @@ class MainActivity : Activity() {
         CraftDialog.show(
             this,
             { type -> engine.blockCounts.get(type.id) },
-            { recipe, done -> engine.craft(recipe, done) }
+            { recipe, done -> engine.craft(recipe, done) },
+            { type -> engine.itemCount(type) },
+            { recipe, done -> engine.craftTool(recipe, done) }
+        )
+    }
+
+    // The tool bag: pick the tool for the hand.
+    private fun openTools() {
+        ToolsDialog.show(
+            this,
+            { type -> engine.itemCount(type) },
+            { type -> engine.durabilityOf(type) },
+            engine.heldTool,
+            { type -> engine.selectTool(type) }
+        )
+    }
+
+    // Only an aimed furnace opens: the block itself is the work place.
+    private fun openFurnace() {
+        if (engine.targetBlockType != BlockType.FURNACE) {
+            toast("Наведите прицел на печь")
+            return
+        }
+        FurnaceDialog.show(
+            this,
+            { type -> engine.blockCounts.get(type.id) },
+            { type -> engine.itemCount(type) },
+            { recipe, done -> engine.smelt(recipe, done) }
         )
     }
 
@@ -315,6 +348,12 @@ class MainActivity : Activity() {
         }
         homeBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
             setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 3, 0)
+        }
+        toolBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 4, 0)
+        }
+        furnaceBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, top, dp(12f) + (topSize + dp(8f)) * 5, 0)
         }
 
         hud.post { hud.invalidate() }
