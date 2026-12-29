@@ -1813,8 +1813,10 @@ class GameEngine(
 
                 vec3 base;
                 float alpha = 1.0;
-                bool flat = uColor.a > 0.0;
-                if (flat) {
+                // "flat" is a reserved word in GLSL ES 3.0: the shader did not
+                // compile with it, so the whole world stayed blue.
+                bool plainColor = uColor.a > 0.0;
+                if (plainColor) {
                     base = uColor.rgb;
                     alpha = uColor.a;
                 } else {
@@ -1832,7 +1834,7 @@ class GameEngine(
                 }
 
                 vec3 lit = base * (uAmbient + diff * uLightColor);
-                if (!flat) {
+                if (!plainColor) {
                     vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
                     vec3 halfVec = normalize(l + viewDir);
                     float spec = pow(max(dot(n, halfVec), 0.0), 32.0);
