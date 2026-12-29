@@ -256,7 +256,8 @@ class MainActivity : Activity() {
             isClickable = false
             isFocusable = false
         }
-        root.addView(shaderErrorView, FrameLayout.LayoutParams(
+        // Below the pause menu: the menu covers the error, the game does not.
+        root.addView(shaderErrorView, root.indexOfChild(pauseOverlay), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
         // The message is written on the GL thread, so read it here again and again.
