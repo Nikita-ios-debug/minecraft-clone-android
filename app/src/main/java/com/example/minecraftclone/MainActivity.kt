@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -39,6 +40,8 @@ class MainActivity : Activity() {
     private var worldName = ""
     // Shown until the world is ready: the player always sees that the game works.
     private lateinit var loadingView: TextView
+    // Shown over the game when a shader fails: the reason is on the screen.
+    private lateinit var shaderErrorView: TextView
     // Space taken by the cutout and the system bars.
     private var insetLeft = 0
     private var insetTop = 0
@@ -238,6 +241,40 @@ class MainActivity : Activity() {
                 else loadingView.text = "Мир не загрузился\n${error ?: "неизвестная ошибка"}"
             }
         }.start()
+
+        // The shader error sits on top of the picture. It is easy to read on
+        // the sky, and it stays while a broken shader is retried.
+        shaderErrorView = TextView(this).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.rgb(255, 215, 130))
+            setBackgroundColor(Color.argb(215, 0, 0, 0))
+            setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+            maxLines = 14
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            visibility = ViewGroup.GONE
+            isClickable = false
+            isFocusable = false
+        }
+        root.addView(shaderErrorView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        // The message is written on the GL thread, so read it here again and again.
+        val shaderWatch = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                val error = if (::engine.isInitialized) engine.shaderError else null
+                if (error == null) {
+                    shaderErrorView.visibility = ViewGroup.GONE
+                } else {
+                    val text = error + "\nЖурнал: пауза → 📄 Отправить лог"
+                    if (shaderErrorView.text?.toString() != text) shaderErrorView.text = text
+                    shaderErrorView.visibility = ViewGroup.VISIBLE
+                }
+                root.postDelayed(this, 700)
+            }
+        }
+        root.postDelayed(shaderWatch, 700)
 
         // No frame in 15 seconds: the GL context did not start. 15 seconds is
         // short for a slow phone, so a slow start makes no false message.
@@ -475,6 +512,16 @@ class MainActivity : Activity() {
         place(runBtn, action, rightCx - action / 2, diamondY - spread - action / 2)
         place(breakBtn, action, rightCx + spread - action / 2, diamondY - action / 2)
         place(placeBtn, action, rightCx - spread - action / 2, diamondY - action / 2)
+
+        // The shader error keeps its place below the cutout, above the buttons.
+        if (::shaderErrorView.isInitialized) {
+            (shaderErrorView.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.topMargin = dp(8f) + insetTop
+                params.leftMargin = dp(8f) + insetLeft
+                params.rightMargin = dp(8f) + insetRight
+                shaderErrorView.layoutParams = params
+            }
+        }
 
         // Pause and home at the top right, below the cutout.
         val topEdge = dp(12f) + insetTop

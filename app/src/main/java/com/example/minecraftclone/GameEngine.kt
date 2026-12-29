@@ -136,6 +136,14 @@ class GameEngine(
     @Volatile
     var framesDrawn = 0
         private set
+    // The GLSL error text when a shader does not build. The UI shows it on top
+    // of the game, so a broken shader is never just a blue sky. Null means fine.
+    @Volatile
+    var shaderError: String? = null
+        private set
+    // The last error written to errors.log: a retry every 2 seconds must not
+    // fill the file with the same lines.
+    private var lastShaderErrorNote = ""
     // Block picked in the save. The UI thread applies it: a View must not be
     // changed from the load thread.
     @Volatile
@@ -547,6 +555,9 @@ class GameEngine(
             Log.e("GameEngine", "Failed to create shader program")
             return false
         }
+        // A good program clears the message the screen and the log hold.
+        shaderError = null
+        lastShaderErrorNote = ""
         attribPos = GLES30.glGetAttribLocation(program, "aPos")
         attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
         attribUV = GLES30.glGetAttribLocation(program, "aUV")
@@ -1724,8 +1735,7 @@ class GameEngine(
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0)
         if (status[0] == 0) {
             val message = GLES30.glGetProgramInfoLog(p)
-            Log.e("GameEngine", "Program link error: $message")
-            CrashLog.note(context, "Шейдер не собрался: $message")
+            setShaderError("Шейдер не собрался: $message")
             GLES30.glDeleteProgram(p)
             return 0
         }
@@ -1739,13 +1749,23 @@ class GameEngine(
         val status = IntArray(1)
         GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
         if (status[0] == 0) {
+            val stage = if (type == GLES30.GL_VERTEX_SHADER) "вершинного" else "фрагментного"
             val message = GLES30.glGetShaderInfoLog(sh)
-            Log.e("GameEngine", "Shader compile error: $message")
-            CrashLog.note(context, "Ошибка шейдера: $message")
+            setShaderError("Ошибка $stage шейдера: $message")
             GLES30.glDeleteShader(sh)
             return 0
         }
         return sh
+    }
+
+    // Keep the error for the screen and write it to the log once, not at every try.
+    private fun setShaderError(message: String) {
+        val text = message.trim()
+        shaderError = text
+        if (text == lastShaderErrorNote) return
+        lastShaderErrorNote = text
+        Log.e("GameEngine", text)
+        CrashLog.note(context, text)
     }
 
     // Floor for negative numbers too: toInt() would round toward zero.
