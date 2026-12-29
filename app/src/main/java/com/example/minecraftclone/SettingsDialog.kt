@@ -14,14 +14,26 @@ object SettingsDialog {
 
         // Graphics.
         panel.addView(context.sectionLabel("ГРАФИКА"))
+        // The real limit of this phone: the slider and the names use it.
+        val chunkLimit = Settings.maxChunks(context)
+        val maxDistance = chunkLimit.coerceIn(2, 12)
         var quality = Settings.quality(context)
-        val qualityButton = context.panelButton(qualityText(quality), Palette.BLUE, 15f)
+        val qualityButton = context.panelButton(qualityText(quality, maxDistance), Palette.BLUE, 15f)
         qualityButton.setOnClickListener {
-            quality = (quality + 1) % 3
+            quality = (quality + 1) % 4
             Settings.setQuality(context, quality)
-            qualityButton.text = qualityText(quality)
+            qualityButton.text = qualityText(quality, maxDistance)
         }
         panel.addView(qualityButton, blockParams(context, 10f))
+
+        var frameRate = Settings.frameRate(context)
+        val frameRateButton = context.panelButton(frameRateText(frameRate), Palette.BLUE, 15f)
+        frameRateButton.setOnClickListener {
+            frameRate = (frameRate + 1) % 3
+            Settings.setFrameRate(context, frameRate)
+            frameRateButton.text = frameRateText(frameRate)
+        }
+        panel.addView(frameRateButton, blockParams(context, 10f))
 
         val fovBar = slider(context, panel, "Угол обзора", 40,
             (Settings.fov(context) - 60f).toInt().coerceIn(0, 40), "${Settings.fov(context).toInt()}°") {
@@ -29,17 +41,23 @@ object SettingsDialog {
             "${60 + it}°"
         }
 
-        val distanceBar = slider(context, panel, "Дальность прорисовки", 6, run {
+        val distanceBar = slider(context, panel, "Дальность прорисовки", maxDistance - 2, run {
             val value = Settings.renderDistance(context)
-            if (value in 2..8) value - 2 else 0
+            if (value in 2..12) (value - 2).coerceAtMost(maxDistance - 2) else 0
         }, distanceText(run {
             val value = Settings.renderDistance(context)
-            if (value in 2..8) value - 2 else 0
+            if (value in 2..12) (value - 2).coerceAtMost(maxDistance - 2) else 0
         })) {
             // 0 means "the same as the quality level".
             Settings.setRenderDistance(context, if (it == 0) 0 else it + 2)
             distanceText(it)
         }
+        // Say the truth: this phone cannot hold more chunks than this.
+        panel.addView(TextView(context).apply {
+            text = "Предел этого телефона: $maxDistance чанков"
+            setTextColor(Palette.TEXT_DIM)
+            textSize = 13f
+        }, blockParams(context, 10f))
 
         // Controls.
         panel.addView(context.sectionLabel("УПРАВЛЕНИЕ"))
@@ -111,7 +129,9 @@ object SettingsDialog {
         resetButton.setOnClickListener {
             Settings.reset(context)
             quality = Settings.quality(context)
-            qualityButton.text = qualityText(quality)
+            qualityButton.text = qualityText(quality, maxDistance)
+            frameRate = Settings.frameRate(context)
+            frameRateButton.text = frameRateText(frameRate)
             sensBar.progress = ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
             fovBar.progress = (Settings.fov(context) - 60f).toInt()
             volumeBar.progress = (Settings.volume(context) * 100f).toInt()
@@ -192,14 +212,31 @@ object SettingsDialog {
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
     )
 
-    private fun qualityText(level: Int): String = when (level) {
-        0 -> "Низкое (дальность 3)"
-        1 -> "Среднее (дальность 4)"
-        else -> "Высокое (дальность 6)"
+    private fun qualityText(level: Int, limit: Int): String {
+        val distance = when (level) {
+            0 -> 3
+            1 -> 4
+            2 -> 6
+            else -> 10
+        }.coerceAtMost(limit)
+        val name = when (level) {
+            0 -> "Низкое"
+            1 -> "Среднее"
+            2 -> "Высокое"
+            else -> "Ультра"
+        }
+        return "$name (дальность $distance)"
+    }
+
+    // Row text for the frame rate button.
+    private fun frameRateText(value: Int): String = when (value) {
+        0 -> "Частота кадров: 60"
+        1 -> "Частота кадров: 120"
+        else -> "Частота кадров: без ограничений"
     }
 
     private fun distanceText(progress: Int): String =
-        if (progress == 0) "как в качестве" else "${progress + 2} чанка"
+        if (progress == 0) "как в качестве" else "${progress + 2} чанков"
 
     private fun sensitivityText(progress: Int): String = "%.1f×".format(0.3f + progress / 270f * 2.7f)
 }

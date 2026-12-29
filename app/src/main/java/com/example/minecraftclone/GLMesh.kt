@@ -80,7 +80,8 @@ object ExtraGL {
         fun quad(
             x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float,
             x2: Float, y2: Float, z2: Float, x3: Float, y3: Float, z3: Float,
-            nx: Float, ny: Float, nz: Float
+            nx: Float, ny: Float, nz: Float,
+            flip: Boolean = false
         ) {
             val base = (verts.size / 8).toShort()
             for ((x, y, z, u, v) in listOf(
@@ -91,16 +92,22 @@ object ExtraGL {
                 verts.add(nx); verts.add(ny); verts.add(nz)
                 verts.add(u); verts.add(v)
             }
-            idx.add(base); idx.add((base + 1).toShort()); idx.add((base + 2).toShort())
-            idx.add(base); idx.add((base + 2).toShort()); idx.add((base + 3).toShort())
+            // The side faces are clockwise from outside: wind them the other way.
+            if (flip) {
+                idx.add(base); idx.add((base + 2).toShort()); idx.add((base + 1).toShort())
+                idx.add(base); idx.add((base + 3).toShort()); idx.add((base + 2).toShort())
+            } else {
+                idx.add(base); idx.add((base + 1).toShort()); idx.add((base + 2).toShort())
+                idx.add(base); idx.add((base + 2).toShort()); idx.add((base + 3).toShort())
+            }
         }
 
-        quad(h, -h, -h, h, -h, h, h, h, h, h, h, -h, 1f, 0f, 0f)
-        quad(-h, -h, h, -h, -h, -h, -h, h, -h, -h, h, h, -1f, 0f, 0f)
+        quad(h, -h, -h, h, -h, h, h, h, h, h, h, -h, 1f, 0f, 0f, true)
+        quad(-h, -h, h, -h, -h, -h, -h, h, -h, -h, h, h, -1f, 0f, 0f, true)
         quad(-h, h, -h, -h, h, h, h, h, h, h, h, -h, 0f, 1f, 0f)
         quad(-h, -h, h, -h, -h, -h, h, -h, -h, h, -h, h, 0f, -1f, 0f)
-        quad(h, -h, h, -h, -h, h, -h, h, h, h, h, h, 0f, 0f, 1f)
-        quad(-h, -h, -h, h, -h, -h, h, h, -h, -h, h, -h, 0f, 0f, -1f)
+        quad(h, -h, h, -h, -h, h, -h, h, h, h, h, h, 0f, 0f, 1f, true)
+        quad(-h, -h, -h, h, -h, -h, h, h, -h, -h, h, -h, 0f, 0f, -1f, true)
 
         val mesh = GLMesh(verts.toFloatArray(), idx.toShortArray(), GLES30.GL_TRIANGLES)
         mesh.upload()

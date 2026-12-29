@@ -21,6 +21,8 @@ class GameSurfaceView(context: Context) : GLSurfaceView(context) {
         // before setRenderer starts the GL thread.
         setEGLContextClientVersion(3)
         setEGLConfigChooser(FallbackConfigChooser())
+        // The default render mode draws without a frame cap, so the screen
+        // refresh rate is the only limit. See FrameRate.
         preserveEGLContextOnPause = true
     }
 

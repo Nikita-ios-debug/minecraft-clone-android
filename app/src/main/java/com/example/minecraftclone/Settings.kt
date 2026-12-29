@@ -1,5 +1,6 @@
 package com.example.minecraftclone
 
+import android.app.ActivityManager
 import android.content.Context
 
 // Player settings, kept in one place so both screens read the same values.
@@ -9,14 +10,14 @@ object Settings {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    // Quality: 0 = low, 1 = medium, 2 = high.
-    fun quality(context: Context): Int = prefs(context).getInt("quality", 1).coerceIn(0, 2)
+    // Quality: 0 = low, 1 = medium, 2 = high, 3 = ultra.
+    fun quality(context: Context): Int = prefs(context).getInt("quality", 1).coerceIn(0, 3)
 
     // False on the first start, before the player or the game picked a level.
     fun hasQuality(context: Context): Boolean = prefs(context).contains("quality")
 
     fun setQuality(context: Context, level: Int) {
-        prefs(context).edit().putInt("quality", level.coerceIn(0, 2)).apply()
+        prefs(context).edit().putInt("quality", level.coerceIn(0, 3)).apply()
     }
 
     // Look sensitivity: 0.3 (slow) .. 3.0 (fast).
@@ -68,11 +69,43 @@ object Settings {
         prefs(context).edit().putBoolean("auto_jump", on).apply()
     }
 
-    // How many chunks around the player stay loaded: 2 .. 8. It works on any quality level.
-    fun renderDistance(context: Context): Int = prefs(context).getInt("render_distance", 0).coerceIn(0, 8)
+    // Total memory of the phone, in MB. Used for the quality and the chunk limit.
+    fun totalMemoryMb(context: Context): Int = try {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        (info.totalMem / (1024 * 1024)).toInt()
+    } catch (_: Exception) {
+        2048
+    }
+
+    // Real chunk limit of this phone. One chunk takes about 1.5 MB of mesh and
+    // the same in block lists, so the count depends on the memory.
+    fun maxChunks(context: Context): Int {
+        val total = totalMemoryMb(context)
+        val budgetMb = when {
+            total < 3072 -> 150
+            total < 6144 -> 300
+            else -> 600
+        }
+        return (budgetMb.toLong() * 1024 * 1024 / CHUNK_COST_BYTES).toInt()
+    }
+
+    // Mesh and block lists of one loaded chunk, measured on a desktop JVM.
+    const val CHUNK_COST_BYTES = 2_500_000L
+
+    // How many chunks around the player stay loaded: 2 .. 12. It works on any quality level.
+    fun renderDistance(context: Context): Int = prefs(context).getInt("render_distance", 0).coerceIn(0, 12)
 
     fun setRenderDistance(context: Context, value: Int) {
-        prefs(context).edit().putInt("render_distance", value.coerceIn(0, 8)).apply()
+        prefs(context).edit().putInt("render_distance", value.coerceIn(0, 12)).apply()
+    }
+
+    // Frame rate: 0 = 60, 1 = 120, 2 = no limit (the fastest the screen allows).
+    fun frameRate(context: Context): Int = prefs(context).getInt("frame_rate", 0).coerceIn(0, 2)
+
+    fun setFrameRate(context: Context, value: Int) {
+        prefs(context).edit().putInt("frame_rate", value.coerceIn(0, 2)).apply()
     }
 
     // Field of view in degrees: 60 (narrow) .. 100 (wide).

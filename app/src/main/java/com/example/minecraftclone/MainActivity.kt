@@ -363,6 +363,16 @@ class MainActivity : Activity() {
     // Every setting takes effect at once, without a restart.
     private fun applySettings() {
         if (!::engine.isInitialized) return
+        // Ask the screen for the frame rate the player picked, and hold the
+        // same rate in the game when the screen keeps its own mode.
+        FrameRate.apply(this)
+        engine.setFrameLimit(
+            when (Settings.frameRate(this)) {
+                0 -> 60
+                1 -> 120
+                else -> 0
+            }
+        )
         engine.sensitivity = Settings.sensitivity(this)
         engine.setQuality(Settings.quality(this))
         engine.applyFov(Settings.fov(this))

@@ -120,7 +120,8 @@ class ChunkRenderer(private val world: World, private val context: Context) {
             x1: Float, y1: Float, z1: Float,
             x2: Float, y2: Float, z2: Float,
             x3: Float, y3: Float, z3: Float,
-            nx: Float, ny: Float, nz: Float
+            nx: Float, ny: Float, nz: Float,
+            flip: Boolean = false
         ) {
             val base = (verts.size / FLOATS_PER_VERTEX).toShort()
             fun vertex(x: Float, y: Float, z: Float, u: Float, v: Float) {
@@ -133,12 +134,24 @@ class ChunkRenderer(private val world: World, private val context: Context) {
             vertex(x2, y2, z2, 1f, 0f)
             vertex(x3, y3, z3, 0f, 0f)
 
-            idx.add(base)
-            idx.add((base + 1).toShort())
-            idx.add((base + 2).toShort())
-            idx.add(base)
-            idx.add((base + 2).toShort())
-            idx.add((base + 3).toShort())
+            // The side faces are given in clockwise order from outside, so only
+            // here the two triangles are wound the other way. Without this the
+            // phone drops the walls and only the tops of the blocks show.
+            if (flip) {
+                idx.add(base)
+                idx.add((base + 2).toShort())
+                idx.add((base + 1).toShort())
+                idx.add(base)
+                idx.add((base + 3).toShort())
+                idx.add((base + 2).toShort())
+            } else {
+                idx.add(base)
+                idx.add((base + 1).toShort())
+                idx.add((base + 2).toShort())
+                idx.add(base)
+                idx.add((base + 2).toShort())
+                idx.add((base + 3).toShort())
+            }
         }
     }
 
@@ -162,17 +175,17 @@ class ChunkRenderer(private val world: World, private val context: Context) {
                 val builder = builders.getOrPut("${type.id}|$tex") { MeshBuilder(type, tex) }
                 when (face) {
                     0 -> builder.addQuad(cx + h, cy - h, cz - h, cx + h, cy - h, cz + h,
-                        cx + h, cy + h, cz + h, cx + h, cy + h, cz - h, 1f, 0f, 0f)
+                        cx + h, cy + h, cz + h, cx + h, cy + h, cz - h, 1f, 0f, 0f, true)
                     1 -> builder.addQuad(cx - h, cy - h, cz + h, cx - h, cy - h, cz - h,
-                        cx - h, cy + h, cz - h, cx - h, cy + h, cz + h, -1f, 0f, 0f)
+                        cx - h, cy + h, cz - h, cx - h, cy + h, cz + h, -1f, 0f, 0f, true)
                     2 -> builder.addQuad(cx - h, cy + h, cz - h, cx - h, cy + h, cz + h,
                         cx + h, cy + h, cz + h, cx + h, cy + h, cz - h, 0f, 1f, 0f)
                     3 -> builder.addQuad(cx - h, cy - h, cz + h, cx - h, cy - h, cz - h,
                         cx + h, cy - h, cz - h, cx + h, cy - h, cz + h, 0f, -1f, 0f)
                     4 -> builder.addQuad(cx + h, cy - h, cz + h, cx - h, cy - h, cz + h,
-                        cx - h, cy + h, cz + h, cx + h, cy + h, cz + h, 0f, 0f, 1f)
+                        cx - h, cy + h, cz + h, cx + h, cy + h, cz + h, 0f, 0f, 1f, true)
                     else -> builder.addQuad(cx - h, cy - h, cz - h, cx + h, cy - h, cz - h,
-                        cx + h, cy + h, cz - h, cx - h, cy + h, cz - h, 0f, 0f, -1f)
+                        cx + h, cy + h, cz - h, cx - h, cy + h, cz - h, 0f, 0f, -1f, true)
                 }
             }
         }

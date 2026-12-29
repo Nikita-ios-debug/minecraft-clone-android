@@ -125,9 +125,13 @@ class GameEngine(
     private var spawnMeshReady = false
     private var updateErrorLogged = false
     private var drawErrorLogged = false
+    // Triangles sent to the phone in this frame, for errors.log.
+    private var drawnTriangles = 0
     // Time the player has spent inside solid blocks. An old save can hold
     // such a spot: the player would see only the blue sky inside the ground.
     private var stuckTime = 0f
+    // Frame time chosen by the player. 0 means no limit.
+    private val frameLimiter = FrameLimiter()
     // Frames painted so far. Zero after six seconds means the GL context failed.
     @Volatile
     var framesDrawn = 0
@@ -150,6 +154,7 @@ class GameEngine(
     // Hard limit. A long queue would show old meshes for seconds while the player runs.
     private val maxDirtyChunks = 24
     private var renderDistance = 4
+    private var budgetNoteDone = false
 
     // One renderer object for the whole game: it holds no per-chunk state.
     private lateinit var chunkRenderer: ChunkRenderer
@@ -286,16 +291,20 @@ class GameEngine(
     }
 
     fun setQuality(level: Int) {
-        val next = level.coerceIn(0, 2)
+        val next = level.coerceIn(0, 3)
         val changed = next != qualityLevel
         qualityLevel = next
         qualityChosen = true
         // The player may pick the distance by hand; it wins over the quality level.
-        renderDistance = if (distanceSetting in 2..8) distanceSetting else when (qualityLevel) {
+        renderDistance = if (distanceSetting in 2..12) distanceSetting else when (qualityLevel) {
             0 -> 3
             1 -> 4
-            else -> 6
+            2 -> 6
+            else -> 10
         }
+        // The phone memory is the real limit: never plan more chunks than it holds.
+        renderDistance = renderDistance.coerceAtMost(chunkBudget())
+        updateProjection()
         // A new distance takes effect at once: old far chunks are dropped.
         if (changed && ready) {
             for (key in loadedChunks.keys.toList()) {
@@ -309,9 +318,9 @@ class GameEngine(
         }
     }
 
-    // Slider in the settings: 2 .. 8 chunks, or the value of the quality level.
+    // Slider in the settings: 2 .. 12 chunks, or the value of the quality level.
     fun setRenderDistance(chunks: Int) {
-        distanceSetting = chunks.coerceIn(0, 8)
+        distanceSetting = chunks.coerceIn(0, 12)
         setQuality(qualityLevel)
     }
 
@@ -327,7 +336,9 @@ class GameEngine(
     private fun updateProjection() {
         val w = maxOf(surfaceWidth, 1)
         val h = maxOf(surfaceHeight, 1)
-        Matrix.perspectiveM(projMatrix, 0, fov, w.toFloat() / h.toFloat(), 0.1f, 180f)
+        // The far plane follows the render distance, so far chunks are not cut off.
+        val far = (renderDistance * 16 + 40).coerceIn(80, 260).toFloat()
+        Matrix.perspectiveM(projMatrix, 0, fov, w.toFloat() / h.toFloat(), 0.1f, far)
     }
 
     fun initialize() {
@@ -452,20 +463,16 @@ class GameEngine(
 
     // Free memory based quality for the first start on this phone.
     fun detectQuality(): Int {
-        return try {
-            val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val mi = ActivityManager.MemoryInfo()
-            activityManager.getMemoryInfo(mi)
-            val totalMemMB = mi.totalMem / (1024 * 1024)
-            when {
-                totalMemMB < 2048 -> 0
-                totalMemMB < 4096 -> 1
-                else -> 2
-            }
-        } catch (e: Exception) {
-            1
+        val mb = Settings.totalMemoryMb(context)
+        return when {
+            mb < 2048 -> 0
+            mb < 4096 -> 1
+            else -> 2
         }
     }
+
+    // Real chunk limit of this phone, the same value the settings screen shows.
+    private fun chunkBudget(): Int = Settings.maxChunks(context)
 
     fun setRunMode(run: Boolean) { runMode = run }
 
@@ -569,7 +576,11 @@ class GameEngine(
         updateProjection()
     }
 
+    // 0 fps means no limit.
+    fun setFrameLimit(fps: Int) = frameLimiter.setFps(fps)
+
     override fun onDrawFrame(gl: GL10?) {
+        frameLimiter.waitForFrame()
         // Paint the sky first. The screen must never stay black, not even while
         // the world loads or when one game system fails.
         val skyDay = if (::dayNight.isInitialized) dayNight.dayFactor() else 0.5f
@@ -580,6 +591,7 @@ class GameEngine(
         framesDrawn++
         try {
             if (!ready) return
+            drawnTriangles = 0
             val now = System.currentTimeMillis()
             val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
             lastTime = now
@@ -593,10 +605,6 @@ class GameEngine(
                 }
                 spawnMeshReady = true
                 CrashLog.note(context, "Первый вид готов: чанков ${loadedChunks.size}")
-            }
-            if (framesDrawn == 120) {
-                CrashLog.note(context, "Две секунды игры: чанков ${loadedChunks.size}, " +
-                    "шейдер $program, FPS $currentFps")
             }
             // Safety net: an empty world is built again instead of staying empty.
             if (loadedChunks.isEmpty() && framesDrawn > 60) {
@@ -653,7 +661,7 @@ class GameEngine(
             GLES30.glUniform1f(uTorchPower, 1.15f - day * 0.55f)
 
             // Fog ends where the visible chunks end, so they do not pop in suddenly.
-            val fogEnd = when (qualityLevel) { 0 -> 45f; 1 -> 70f; else -> 105f }
+            val fogEnd = when (qualityLevel) { 0 -> 45f; 1 -> 70f; 2 -> 105f; else -> 165f }
             if (player.inWater) {
                 GLES30.glUniform3f(uFogColor, 0.1f, 0.3f, 0.6f)
                 GLES30.glUniform1f(uFogStart, 2f)
@@ -721,6 +729,15 @@ class GameEngine(
             Matrix.setIdentityM(modelMatrix, 0)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
 
+            // A blue screen with a working HUD means no triangles reached the
+            // screen. This line says which part stopped.
+            if (framesDrawn == 120 || framesDrawn == 600) {
+                CrashLog.note(context, "Кадр $framesDrawn: чанков ${loadedChunks.size}, " +
+                    "треугольников $drawnTriangles, шейдер $program, ошибка GL " +
+                    "${GLES30.glGetError()}, игрок ${player.x} ${player.y} ${player.z}, " +
+                    "экран ${surfaceWidth}x${surfaceHeight}")
+            }
+
             fpsCounter++
             if (now - lastFpsTime > 500) {
                 val raw = (fpsCounter * 1000 / (now - lastFpsTime)).toInt()
@@ -780,6 +797,7 @@ class GameEngine(
 
     private fun drawMesh(mesh: ChunkRenderer.MeshData) {
         if (!mesh.uploaded) mesh.uploadToGL()
+        drawnTriangles += mesh.indexCount / 3
         GLES30.glUniform1f(uWater, if (mesh.type == BlockType.WATER) 1f else 0f)
         mesh.draw(attribPos, attribNorm, attribUV)
     }
@@ -1174,7 +1192,8 @@ class GameEngine(
     private fun enemyLimit(): Int = when (qualityLevel) {
         0 -> 2
         1 -> 3
-        else -> 5
+        2 -> 5
+        else -> 7
     }
 
         // Zombies come out at night and burn away in the morning.
@@ -1211,7 +1230,8 @@ class GameEngine(
     private fun mobLimit(): Int = when (qualityLevel) {
         0 -> 6
         1 -> 10
-        else -> 14
+        2 -> 14
+        else -> 20
     }
 
     private fun updateMobs(dt: Float) {
@@ -1434,6 +1454,17 @@ class GameEngine(
         }
         // Nearest chunks first: the ground under the player appears first.
         needed.sortBy { maxOf(Math.abs(it.x - pc.x), Math.abs(it.z - pc.z)) }
+        // Phone memory sets the real limit, not the slider: a phone that cannot
+        // hold every chunk keeps the nearest ones only.
+        val room = chunkBudget() - loadedChunks.size
+        if (needed.size > room) {
+            if (!budgetNoteDone) {
+                budgetNoteDone = true
+                CrashLog.note(context, "Дальность ограничена памятью телефона: " +
+                    "${chunkBudget()} чанков, дальность $renderDistance")
+            }
+            while (needed.size > room.coerceAtLeast(1)) needed.removeAt(needed.size - 1)
+        }
         // Keep the queue while it makes progress: clearing it every half second
         // stopped a far chunk from ever reaching the front.
         if (needed != buildQueue.toList()) {
