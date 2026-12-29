@@ -6,6 +6,8 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.atomic.AtomicIntegerArray
 import javax.microedition.khronos.egl.EGLConfig
@@ -144,6 +146,20 @@ class GameEngine(
     // The last error written to errors.log: a retry every 2 seconds must not
     // fill the file with the same lines.
     private var lastShaderErrorNote = ""
+    // Frame numbers for the screen when nothing is drawn. Null means fine.
+    // A screenshot then tells why the world is missing.
+    @Volatile
+    var statusLine: String? = null
+        private set
+
+    // Test triangle: its own simple shader, no texture, no matrices. It answers
+    // one question: does this phone draw any triangle at all? If it does and the
+    // ground is missing, the fault is in the chunk data, not in the pipeline.
+    private var testProgram = 0
+    private var testVbo = 0
+    private var aTestPos = -1
+    private var aTestColor = -1
+    private var testState = "не создан"
     // Block picked in the save. The UI thread applies it: a View must not be
     // changed from the load thread.
     @Volatile
@@ -531,6 +547,7 @@ class GameEngine(
             GLES30.glCullFace(GLES30.GL_BACK)
 
             createPrograms()
+            createTestTriangle()
 
             // New or restored GL context: old buffers and textures are gone.
             ChunkRenderer.clearTextureCache()
@@ -601,7 +618,11 @@ class GameEngine(
         if (framesDrawn == 0) CrashLog.note(context, "Первый кадр нарисован")
         framesDrawn++
         try {
-            if (!ready) return
+            if (!ready) {
+                // No world yet: the test triangle must still show over the sky.
+                drawTestTriangle()
+                return
+            }
             drawnTriangles = 0
             val now = System.currentTimeMillis()
             val dt = ((now - lastTime) / 1000f).coerceIn(0.001f, 0.1f)
@@ -733,6 +754,10 @@ class GameEngine(
 
             drawBlockOverlay()
 
+            // Last, on top of the world: the test triangle must never be hidden
+            // by a block or a mountain.
+            drawTestTriangle()
+
             // Reset the shared state for the next frame.
             GLES30.glUniform1f(uCrack, 0f)
             GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
@@ -747,6 +772,17 @@ class GameEngine(
                     "треугольников $drawnTriangles, шейдер $program, ошибка GL " +
                     "${GLES30.glGetError()}, игрок ${player.x} ${player.y} ${player.z}, " +
                     "экран ${surfaceWidth}x${surfaceHeight}")
+            }
+            // Nothing on the screen: show the same numbers on the screen itself.
+            if (framesDrawn > 180) {
+                if (drawnTriangles == 0 && statusLine == null) {
+                    statusLine = "Земля не видна: чанков ${loadedChunks.size}, " +
+                        "треугольников $drawnTriangles, шейдер $program, " +
+                        "игрок ${player.x.toInt()} ${player.y.toInt()} ${player.z.toInt()}"
+                    CrashLog.note(context, "Нет треугольников на кадре: ${statusLine.orEmpty()}")
+                } else if (drawnTriangles > 0) {
+                    statusLine = null
+                }
             }
 
             fpsCounter++
@@ -1721,6 +1757,91 @@ class GameEngine(
         lastSavedAt = System.currentTimeMillis()
     }
 
+    // Own program for the test triangle. A failure here is written to the log
+    // only, so it never hides the message of the game shader.
+    private fun createTestTriangle() {
+        testProgram = 0
+        testVbo = 0
+        val vs = compileRaw(GLES30.GL_VERTEX_SHADER, TEST_VERTEX_SHADER, "вершинный")
+        val fs = compileRaw(GLES30.GL_FRAGMENT_SHADER, TEST_FRAGMENT_SHADER, "фрагментный")
+        if (vs == 0 || fs == 0) {
+            CrashLog.note(context, "Тест отрисовки: $testState")
+            return
+        }
+        val p = GLES30.glCreateProgram()
+        GLES30.glAttachShader(p, vs)
+        GLES30.glAttachShader(p, fs)
+        GLES30.glLinkProgram(p)
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
+        val status = IntArray(1)
+        GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0)
+        if (status[0] == 0) {
+            testState = "тестовый шейдер не слинковался: " + GLES30.glGetProgramInfoLog(p).trim()
+            GLES30.glDeleteProgram(p)
+            CrashLog.note(context, "Тест отрисовки: $testState")
+            return
+        }
+        testProgram = p
+        aTestPos = GLES30.glGetAttribLocation(p, "aPos")
+        aTestColor = GLES30.glGetAttribLocation(p, "aColor")
+        testState = "шейдер готов"
+    }
+
+    private fun compileRaw(type: Int, src: String, stage: String): Int {
+        val sh = GLES30.glCreateShader(type)
+        GLES30.glShaderSource(sh, src.trimIndent())
+        GLES30.glCompileShader(sh)
+        val status = IntArray(1)
+        GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            testState = "тестовый $stage шейдер: " + GLES30.glGetShaderInfoLog(sh).trim()
+            GLES30.glDeleteShader(sh)
+            return 0
+        }
+        return sh
+    }
+
+    // One coloured triangle near the top right, in clip space: no matrices,
+    // no texture, no depth test, no culling. Nothing of the game is involved.
+    private fun drawTestTriangle() {
+        if (testProgram == 0) return
+        if (testVbo == 0) {
+            val data = floatArrayOf(
+                // x, y in clip space, then red, green, blue
+                0.50f, 0.72f, 1f, 0.15f, 0.15f,
+                0.66f, 0.72f, 0.15f, 1f, 0.20f,
+                0.58f, 0.92f, 0.20f, 0.30f, 1f
+            )
+            val buf = ByteBuffer.allocateDirect(data.size * 4)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer()
+            buf.put(data).position(0)
+            val ids = IntArray(1)
+            GLES30.glGenBuffers(1, ids, 0)
+            testVbo = ids[0]
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, testVbo)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.size * 4, buf, GLES30.GL_STATIC_DRAW)
+        }
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glUseProgram(testProgram)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, testVbo)
+        GLES30.glEnableVertexAttribArray(aTestPos)
+        GLES30.glVertexAttribPointer(aTestPos, 2, GLES30.GL_FLOAT, false, 20, 0)
+        GLES30.glEnableVertexAttribArray(aTestColor)
+        GLES30.glVertexAttribPointer(aTestColor, 3, GLES30.GL_FLOAT, false, 20, 8)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        // Back to the game state: the terrain needs depth and culling.
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        if (framesDrawn == 60) {
+            val err = GLES30.glGetError()
+            testState = if (err == GLES30.GL_NO_ERROR) "треугольник нарисован" else "ошибка GL $err"
+            CrashLog.note(context, "Тест отрисовки: $testState")
+        }
+    }
+
     private fun createProgram(vs: String, fs: String): Int {
         val v = loadShader(GLES30.GL_VERTEX_SHADER, vs)
         val f = loadShader(GLES30.GL_FRAGMENT_SHADER, fs)
@@ -1744,7 +1865,9 @@ class GameEngine(
 
     private fun loadShader(type: Int, src: String): Int {
         val sh = GLES30.glCreateShader(type)
-        GLES30.glShaderSource(sh, src)
+        // #version must be the first text of the shader. Some phone drivers
+        // reject an empty line before it, so the indent goes away.
+        GLES30.glShaderSource(sh, src.trimIndent())
         GLES30.glCompileShader(sh)
         val status = IntArray(1)
         GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
@@ -1878,6 +2001,28 @@ class GameEngine(
 
                 float fog = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
                 outColor = vec4(mix(lit, uFogColor, fog), alpha);
+            }
+        """
+
+        // Simple shaders of the test triangle: positions are already on the screen.
+        const val TEST_VERTEX_SHADER = """
+            #version 300 es
+            layout(location=0) in vec2 aPos;
+            layout(location=1) in vec3 aColor;
+            out vec3 vColor;
+            void main() {
+                vColor = aColor;
+                gl_Position = vec4(aPos, 0.0, 1.0);
+            }
+        """
+
+        const val TEST_FRAGMENT_SHADER = """
+            #version 300 es
+            precision mediump float;
+            in vec3 vColor;
+            out vec4 outColor;
+            void main() {
+                outColor = vec4(vColor, 1.0);
             }
         """
     }

@@ -265,10 +265,13 @@ class MainActivity : Activity() {
             override fun run() {
                 if (isFinishing || isDestroyed) return
                 val error = if (::engine.isInitialized) engine.shaderError else null
-                if (error == null) {
+                // A frame without any drawn triangle says its own reason here.
+                val status = if (::engine.isInitialized) engine.statusLine else null
+                val message = error ?: status
+                if (message == null) {
                     shaderErrorView.visibility = ViewGroup.GONE
                 } else {
-                    val text = error + "\nЖурнал: пауза → 📄 Отправить лог"
+                    val text = message + "\nЖурнал: пауза → 📄 Отправить лог"
                     if (shaderErrorView.text?.toString() != text) shaderErrorView.text = text
                     shaderErrorView.visibility = ViewGroup.VISIBLE
                 }
