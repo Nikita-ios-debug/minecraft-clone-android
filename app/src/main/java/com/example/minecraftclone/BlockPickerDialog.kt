@@ -51,7 +51,7 @@ object BlockPickerDialog {
 
         val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         root.addView(TextView(activity).apply {
-            text = "Нажмите на блок: он встанет в выбранный слот внизу."
+            text = T.t("Нажмите на блок: он встанет в выбранный слот внизу.")
             setTextColor(Palette.TEXT_DIM)
             textSize = 13f
             setPadding(activity.dp(4f), 0, activity.dp(4f), activity.dp(8f))
@@ -62,9 +62,9 @@ object BlockPickerDialog {
         })
 
         dialog = activity.dialogBuilder()
-            .setTitle("🧱 Все блоки")
+            .setTitle(T.t("🧱 Все блоки"))
             .setView(root)
-            .setPositiveButton("Закрыть", null)
+            .setPositiveButton(T.t("Закрыть"), null)
             .show()
     }
 }

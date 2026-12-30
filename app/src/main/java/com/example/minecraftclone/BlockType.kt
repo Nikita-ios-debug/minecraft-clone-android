@@ -2,7 +2,7 @@ package com.example.minecraftclone
 
 import android.graphics.Color
 
-enum class BlockType(val id: Int, val displayName: String) {
+enum class BlockType(val id: Int, private val nameRu: String) {
     AIR(0, "Воздух"),
     GRASS(1, "Трава"),
     DIRT(2, "Земля"),
@@ -46,6 +46,8 @@ enum class BlockType(val id: Int, val displayName: String) {
     ANVIL(40, "Наковальня"),
     TORCH(41, "Факел"),
     FURNACE(42, "Печь");
+
+    val displayName: String get() = T.t(nameRu)
 
     val isSolid: Boolean
         get() = this != AIR && this != WATER && this != TALL_GRASS && this != FLOWER &&

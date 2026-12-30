@@ -36,7 +36,7 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
         visibility = GONE
 
         val heading = TextView(context).apply {
-            text = "ПАУЗА"
+            text = T.t("ПАУЗА")
             setTextColor(Palette.TEXT)
             textSize = 22f
             letterSpacing = 0.18f
@@ -47,18 +47,18 @@ class PauseOverlay(context: Context) : FrameLayout(context) {
         card.addView(infoText)
 
         // Play again takes the full width, the rest sits in two columns.
-        card.addView(wide(context, "▶  Продолжить", Palette.ACCENT) { onResume?.invoke() })
+        card.addView(wide(context, T.t("▶  Продолжить"), Palette.ACCENT) { onResume?.invoke() })
         card.addView(pair(context,
-            "💾  Сохранить" to { onSave?.invoke() },
-            "📊  Статистика" to { onStats?.invoke() }))
+            T.t("💾  Сохранить") to { onSave?.invoke() },
+            T.t("📊  Статистика") to { onStats?.invoke() }))
         card.addView(pair(context,
-            "⚙  Настройки" to { onSettings?.invoke() },
-            "❓  Помощь" to { onHelp?.invoke() }))
+            T.t("⚙  Настройки") to { onSettings?.invoke() },
+            T.t("❓  Помощь") to { onHelp?.invoke() }))
         card.addView(pair(context,
-            "🏠  На спавн" to { onHome?.invoke() },
-            "🚪  В меню" to { onMenu?.invoke() }, Palette.DANGER))
+            T.t("🏠  На спавн") to { onHome?.invoke() },
+            T.t("🚪  В меню") to { onMenu?.invoke() }, Palette.DANGER))
         // One tap sends errors.log to the developer, from the phone.
-        card.addView(wide(context, "📄  Отправить лог", Palette.BLUE) { onLog?.invoke() })
+        card.addView(wide(context, T.t("📄  Отправить лог"), Palette.BLUE) { onLog?.invoke() })
 
         // Centred card that scrolls when the screen is short, for example
         // in landscape on a small phone.

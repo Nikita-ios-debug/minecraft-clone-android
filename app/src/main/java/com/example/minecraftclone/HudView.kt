@@ -32,11 +32,11 @@ class HudView(context: Context) : View(context) {
     private var playerZ = 0f
     private var time = 0.25f
     private var clock = "06:00"
-    private var biomeName = "Равнины"
-    private var blockName = "Трава"
+    private var biomeName = T.t("Равнины")
+    private var blockName = T.t("Трава")
     private var fps = 60
     private var blockCount = 0
-    private var facing = "С"
+    private var facing = T.t("С")
     private var speed = 0f
     private var targetName = ""
     private var soundOn = true
@@ -80,8 +80,8 @@ class HudView(context: Context) : View(context) {
         var y = 12f * density
 
         // The player name is always on screen, like the hearts.
-        val name = Settings.playerName(context).ifBlank { "Игрок" }
-        y = drawChip(canvas, "Игрок: $name", left, y, Palette.TEXT) + 6f * density
+        val name = Settings.playerName(context).ifBlank { T.t("Игрок") }
+        y = drawChip(canvas, T.f("Игрок: {}", name), left, y, Palette.TEXT) + 6f * density
 
         // Health is always on screen, even when the info chips are off.
         y = drawHearts(canvas, left, y) + 8f * density
@@ -187,34 +187,34 @@ class HudView(context: Context) : View(context) {
         val hour = (time * 24).toInt()
         val sun = if (hour in 6..19) "☀" else "☾"
         val chips = ArrayList<Pair<String, Boolean>>(10)
-        chips.add("$sun  $clock   день $day   $biomeName" to false)
+        chips.add(T.f("{}  {}   день {}   {}", sun, clock, day, biomeName) to false)
         if (speed > 0.05f || underwater) {
-            chips.add("$facing   ${"%.1f".format(speed)} м/с${if (underwater) "   🌊" else ""}" to false)
+            chips.add("$facing   ${"%.1f".format(speed)} ${T.t("м/с")}${if (underwater) "   🌊" else ""}" to false)
         } else {
             chips.add("$facing${if (underwater) "   🌊" else ""}" to false)
         }
         chips.add("$blockName  x$blockCount" to false)
-        if (toolName.isNotEmpty()) chips.add("В руке: $toolName" to false)
-        if (targetName.isNotEmpty()) chips.add("Цель: $targetName" to true)
+        if (toolName.isNotEmpty()) chips.add(T.f("В руке: {}", toolName) to false)
+        if (targetName.isNotEmpty()) chips.add(T.f("Цель: {}", targetName) to true)
         if (showCoords) {
             chips.add("XYZ  ${"%.1f".format(playerX)}  ${"%.1f".format(playerY)}  ${"%.1f".format(playerZ)}" to true)
         }
-        if (showFps) chips.add("FPS $fps   ${distance.toInt()} м" to true)
-        if (creative) chips.add("Творческий режим" to true)
+        if (showFps) chips.add(T.f("FPS {}   {} м", fps, distance.toInt()) to true)
+        if (creative) chips.add(T.t("Творческий режим") to true)
         if (qualityLevel < 2) {
-            chips.add((if (qualityLevel == 0) "Графика: низкая" else "Графика: средняя") to true)
+            chips.add((if (qualityLevel == 0) T.t("Графика: низкая") else T.t("Графика: средняя")) to true)
         }
-        if (worldName.isNotEmpty()) chips.add("Мир: $worldName" to true)
+        if (worldName.isNotEmpty()) chips.add(T.f("Мир: {}", worldName) to true)
         if (placed > 0 || broken > 0) {
-            chips.add("Поставил $placed   сломал $broken" to true)
+            chips.add(T.f("Поставил {}   сломал {}", placed, broken) to true)
         }
-        if (rain > 0.05f) chips.add("🌧  дождь" to true)
-        val sound = if (soundOn) "звук вкл" else "звук выкл"
+        if (rain > 0.05f) chips.add(T.t("🌧  дождь") to true)
+        val sound = if (soundOn) T.t("звук вкл") else T.t("звук выкл")
         chips.add(sound to true)
         // The save note is short-lived: it only shows right after a save.
         if (savedAt > 0L) {
             val seconds = (System.currentTimeMillis() - savedAt) / 1000
-            if (seconds in 0..5) chips.add("💾 сохранено" to true)
+            if (seconds in 0..5) chips.add(T.t("💾 сохранено") to true)
         }
         return chips
     }

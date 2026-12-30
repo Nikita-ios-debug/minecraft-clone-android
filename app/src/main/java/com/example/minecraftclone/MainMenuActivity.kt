@@ -26,11 +26,14 @@ class MainMenuActivity : Activity() {
     private lateinit var playButton: Button
     private lateinit var worldButton: Button
     private lateinit var playerNameView: TextView
+    private lateinit var skinPreview: SkinView
+    private lateinit var skinButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyImmersive()
         CrashLog.install(this)
+        T.load(this)
 
         val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -83,7 +86,7 @@ class MainMenuActivity : Activity() {
         header.addView(title)
 
         val subtitle = TextView(this).apply {
-            text = getString(R.string.menu_subtitle)
+            text = T.t("ВОКСЕЛЬНАЯ ПЕСОЧНИЦА")
             setTextColor(Palette.TEXT_DIM)
             textSize = 11f
             letterSpacing = 0.22f
@@ -98,13 +101,36 @@ class MainMenuActivity : Activity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setShadowLayer(6f, 0f, 2f, Color.BLACK)
+            setPadding(0, 0, 0, dp(4f))
+        }
+        skinButton = panelButton(T.t("🎨  Скин"), Palette.BLUE, 12f).apply {
+            setOnClickListener {
+                SoundManager.playClick()
+                showSkinPicker()
+            }
+        }
+        skinPreview = SkinView(this)
+        val skinColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        skinColumn.addView(playerNameView)
+        skinColumn.addView(skinButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(38f)))
+        val skinRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(if (wide) 10f else 18f))
         }
-        header.addView(playerNameView)
+        val previewParams = LinearLayout.LayoutParams(dp(64f), dp(64f))
+        previewParams.marginEnd = dp(12f)
+        skinRow.addView(skinPreview, previewParams)
+        skinRow.addView(skinColumn)
+        header.addView(skinRow)
 
         val card = card(24f)
 
-        playButton = panelButton(getString(R.string.menu_play), Palette.ACCENT, 19f).apply {
+        playButton = panelButton(T.t("▶  Играть"), Palette.ACCENT, 19f).apply {
             setTextColor(Palette.TEXT)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -118,13 +144,13 @@ class MainMenuActivity : Activity() {
         playParams.bottomMargin = dp(10f)
         card.addView(playButton, playParams)
 
-        worldButton = panelButton(getString(R.string.menu_worlds), Palette.BLUE, 15f).apply {
+        worldButton = panelButton(T.t("🌍  Миры"), Palette.BLUE, 15f).apply {
             setOnClickListener {
                 SoundManager.playClick()
                 showWorlds()
             }
         }
-        val settingsButton = panelButton(getString(R.string.menu_settings), Palette.BLUE, 15f).apply {
+        val settingsButton = panelButton(T.t("⚙  Настройки"), Palette.BLUE, 15f).apply {
             setOnClickListener {
                 SoundManager.playClick()
                 SettingsDialog.show(this@MainMenuActivity)
@@ -132,13 +158,13 @@ class MainMenuActivity : Activity() {
         }
         card.addView(pair(worldButton, settingsButton))
 
-        val aboutButton = panelButton(getString(R.string.menu_about), Palette.BLUE, 15f).apply {
+        val aboutButton = panelButton(T.t("ℹ  Об игре"), Palette.BLUE, 15f).apply {
             setOnClickListener {
                 SoundManager.playClick()
                 showAbout()
             }
         }
-        val quitButton = panelButton(getString(R.string.menu_quit), Palette.DANGER, 15f).apply {
+        val quitButton = panelButton(T.t("✕  Выход"), Palette.DANGER, 15f).apply {
             setOnClickListener { finishAffinity() }
         }
         card.addView(pair(aboutButton, quitButton))
@@ -183,13 +209,14 @@ class MainMenuActivity : Activity() {
         setContentView(root)
         updatePlayButton()
         updatePlayerName()
+        updateSkin()
         if (!Settings.hasPlayerName(this)) askPlayerName()
     }
 
     // One-time question on the first start: the nickname stays on the phone.
     private fun askPlayerName() {
         val input = EditText(this).apply {
-            hint = getString(R.string.player_hint)
+            hint = T.t("Твой ник")
             inputType = InputType.TYPE_CLASS_TEXT
             filters = arrayOf(InputFilter.LengthFilter(16))
             setSingleLine()
@@ -200,11 +227,11 @@ class MainMenuActivity : Activity() {
         box.addView(input, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         dialogBuilder()
-            .setTitle(getString(R.string.player_title))
+            .setTitle(T.t("Как тебя зовут?"))
             .setView(box)
             .setCancelable(false)
-            .setPositiveButton(getString(R.string.player_save)) { _, _ ->
-                val name = input.text.toString().trim().ifBlank { getString(R.string.player_default) }
+            .setPositiveButton(T.t("Сохранить")) { _, _ ->
+                val name = input.text.toString().trim().ifBlank { T.t("Игрок") }
                 Settings.setPlayerName(this, name)
                 updatePlayerName()
             }
@@ -213,7 +240,57 @@ class MainMenuActivity : Activity() {
 
     private fun updatePlayerName() {
         playerNameView.text =
-            "${getString(R.string.player_label)}: ${Settings.playerName(this)}"
+            T.f("Игрок: {}", Settings.playerName(this))
+    }
+
+    private fun updateSkin() {
+        val skin = Skins.byId(Settings.skin(this))
+        skinPreview.skin = skin
+        skinButton.text = T.f("🎨  Скин: {}", skin.name)
+    }
+
+    // Skin picker: a small picture and a name for every skin.
+    private fun showSkinPicker() {
+        val current = Skins.byId(Settings.skin(this)).id
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+        }
+        val dialog = dialogBuilder()
+            .setTitle(T.t("🎨 Выбор скина"))
+            .setView(scrollWrap(panel))
+            .setNegativeButton(T.t("Закрыть"), null)
+            .create()
+        for (skin in Skins.all) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pressable(
+                    if (skin.id == current) Palette.ACCENT else Palette.BUTTON)
+                setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+                isClickable = true
+            }
+            val preview = SkinView(this).apply { this.skin = skin }
+            val previewParams = LinearLayout.LayoutParams(dp(36f), dp(54f))
+            previewParams.marginEnd = dp(12f)
+            row.addView(preview, previewParams)
+            row.addView(TextView(this).apply {
+                text = if (skin.id == current) "✓  ${skin.name}" else skin.name
+                setTextColor(Palette.TEXT)
+                textSize = 16f
+            })
+            row.setOnClickListener {
+                SoundManager.playClick()
+                Settings.setSkin(this, skin.id)
+                updateSkin()
+                dialog.dismiss()
+            }
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            params.bottomMargin = dp(8f)
+            panel.addView(row, params)
+        }
+        dialog.show()
     }
 
     // Width of the button card: one column in portrait, half of the screen in landscape.
@@ -260,7 +337,7 @@ class MainMenuActivity : Activity() {
             val list = WorldStore.listSorted(this)
             if (list.isEmpty()) {
                 panel.addView(TextView(this).apply {
-                    text = "Миров пока нет. Нажми «＋ Новый мир»."
+                    text = T.t("Миров пока нет. Нажми «＋ Новый мир».")
                     setTextColor(Palette.TEXT_DIM)
                     textSize = 15f
                 })
@@ -270,7 +347,8 @@ class MainMenuActivity : Activity() {
                 val edits = SaveManager.editCount(this, world.id)
                 val size = WorldStore.sizeKb(this, world.id)
                 val button = panelButton(
-                    "$mark${world.name}\nсид ${world.seed}  ·  правок $edits  ·  $size КБ",
+                    mark + world.name + "\n" +
+                        T.f("сид {}  ·  правок {}  ·  {} КБ", world.seed, edits, size),
                     if (world.id == currentId) Palette.ACCENT else Palette.BLUE, 14f
                 )
                 button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -293,11 +371,11 @@ class MainMenuActivity : Activity() {
         refresh()
 
         dialogBuilder()
-            .setTitle("🌍 Миры")
+            .setTitle(T.t("🌍 Миры"))
             .setView(scroll)
-            .setPositiveButton("＋ Новый мир") { _, _ -> createWorld() }
-            .setNeutralButton("Сброс мира") { _, _ -> resetWorld() }
-            .setNegativeButton("Закрыть", null)
+            .setPositiveButton(T.t("＋ Новый мир")) { _, _ -> createWorld() }
+            .setNeutralButton(T.t("Сброс мира")) { _, _ -> resetWorld() }
+            .setNegativeButton(T.t("Закрыть"), null)
             .show()
     }
 
@@ -305,23 +383,23 @@ class MainMenuActivity : Activity() {
     private fun worldActions(world: WorldInfo, onDone: () -> Unit) {
         dialogBuilder()
             .setTitle(world.name)
-            .setItems(arrayOf("✏  Переименовать", "💾  Сохранить копию", "🗑  Удалить мир")) { _, which ->
+            .setItems(arrayOf(T.t("✏  Переименовать"), T.t("💾  Сохранить копию"), T.t("🗑  Удалить мир"))) { _, which ->
                 when (which) {
                     0 -> renameWorld(world, onDone)
                     1 -> {
                         val ok = SaveManager.backup(this, world.id)
-                        toast(if (ok) "Копия мира сохранена" else "Пока нечего копировать")
+                        toast(if (ok) T.t("Копия мира сохранена") else T.t("Пока нечего копировать"))
                     }
                     else -> deleteWorld(world, onDone)
                 }
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(T.t("Отмена"), null)
             .show()
     }
 
     private fun renameWorld(world: WorldInfo, onDone: () -> Unit) {
         val input = EditText(this).apply {
-            hint = "Название мира"
+            hint = T.t("Название мира")
             setText(world.name)
             inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine()
@@ -332,32 +410,32 @@ class MainMenuActivity : Activity() {
         box.addView(input, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         dialogBuilder()
-            .setTitle("Переименовать мир")
+            .setTitle(T.t("Переименовать мир"))
             .setView(box)
-            .setPositiveButton("Сохранить") { _, _ ->
+            .setPositiveButton(T.t("Сохранить")) { _, _ ->
                 WorldStore.rename(this, world.id, input.text.toString().trim())
                 onDone()
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(T.t("Отмена"), null)
             .show()
     }
 
     private fun deleteWorld(world: WorldInfo, onDone: () -> Unit) {
         dialogBuilder()
-            .setTitle("Удалить мир")
-            .setMessage("Удалить мир «${world.name}» вместе с постройками? Это нельзя отменить.")
-            .setPositiveButton("Удалить") { _, _ ->
+            .setTitle(T.t("Удалить мир"))
+            .setMessage(T.f("Удалить мир «{}» вместе с постройками? Это нельзя отменить.", world.name))
+            .setPositiveButton(T.t("Удалить")) { _, _ ->
                 WorldStore.delete(this, world.id)
-                toast("Мир удалён")
+                toast(T.t("Мир удалён"))
                 onDone()
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(T.t("Отмена"), null)
             .show()
     }
 
     private fun createWorld() {
         val input = EditText(this).apply {
-            hint = "Название мира"
+            hint = T.t("Название мира")
             inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine()
             setTextColor(Palette.TEXT)
@@ -365,7 +443,7 @@ class MainMenuActivity : Activity() {
         }
         // A random seed is already in the field: the player can keep or change it.
         val seedInput = EditText(this).apply {
-            hint = "Сид (необязательно, число)"
+            hint = T.t("Сид (необязательно, число)")
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
             setSingleLine()
             setText((java.util.Random().nextInt(1_000_000)).toString())
@@ -382,29 +460,30 @@ class MainMenuActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         dialogBuilder()
-            .setTitle("Новый мир")
+            .setTitle(T.t("Новый мир"))
             .setView(box)
-            .setPositiveButton("Создать") { _, _ ->
+            .setPositiveButton(T.t("Создать")) { _, _ ->
                 val name = input.text.toString().trim()
                 val seed = seedInput.text.toString().trim().toIntOrNull()
-                val world = WorldStore.create(this, name.ifBlank { "Мир ${WorldStore.count(this) + 1}" }, seed)
+                val world = WorldStore.create(this,
+                    name.ifBlank { T.f("Мир {}", WorldStore.count(this) + 1) }, seed)
                 Settings.setWorldId(this, world.id)
                 startActivity(Intent(this, MainActivity::class.java))
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(T.t("Отмена"), null)
             .show()
     }
 
     private fun resetWorld() {
         val world = WorldStore.current(this)
         dialogBuilder()
-            .setTitle("Сброс мира")
-            .setMessage("Удалить постройки в мире «${world.name}»? Мир будет сгенерирован заново.")
-            .setPositiveButton("Сбросить") { _, _ ->
+            .setTitle(T.t("Сброс мира"))
+            .setMessage(T.f("Удалить постройки в мире «{}»? Мир будет сгенерирован заново.", world.name))
+            .setPositiveButton(T.t("Сбросить")) { _, _ ->
                 SaveManager.clear(this, world.id)
-                toast("Мир сброшен")
+                toast(T.t("Мир сброшен"))
             }
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(T.t("Отмена"), null)
             .show()
     }
 
@@ -419,31 +498,26 @@ class MainMenuActivity : Activity() {
                 gravity = Gravity.CENTER
             })
             addView(TextView(this@MainMenuActivity).apply {
-                text = "Воксельная песочница на Kotlin и OpenGL ES."
+                text = T.t("Воксельная песочница на Kotlin и OpenGL ES.")
                 setTextColor(Palette.TEXT_DIM)
                 textSize = 14f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(6f), 0, dp(14f))
             })
             addView(TextView(this@MainMenuActivity).apply {
-                text = """
-                    ${getString(R.string.menu_version)}
-                    Миров на устройстве: $worlds
-
-                    Свои текстуры блоков, звуки, крафт, животные,
-                    смена дня и ночи, сохранение миров.
-
-                    Автор: Nikita-ios-debug
-                """.trimIndent()
+                text = getString(R.string.menu_version) + "\n" +
+                    T.f("Миров на устройстве: {}", worlds) + "\n\n" +
+                    T.t("Свои текстуры блоков, звуки, крафт, животные,\nсмена дня и ночи, сохранение миров.") +
+                    "\n\n" + T.t("Автор: Nikita-ios-debug")
                 setTextColor(Palette.TEXT)
                 textSize = 14f
                 setLineSpacing(dp(4f).toFloat(), 1f)
             })
         }
         dialogBuilder()
-            .setTitle("ℹ Об игре")
+            .setTitle(T.t("ℹ Об игре"))
             .setView(scrollWrap(card))
-            .setPositiveButton("Закрыть", null)
+            .setPositiveButton(T.t("Закрыть"), null)
             .show()
     }
 
@@ -452,6 +526,7 @@ class MainMenuActivity : Activity() {
         // The player can pick another world in the list: keep the play button right.
         updatePlayButton()
         updatePlayerName()
+        updateSkin()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -469,7 +544,7 @@ class MainMenuActivity : Activity() {
             finishAffinity()
         } else {
             lastBack = now
-            toast("Нажми «Назад» ещё раз, чтобы выйти")
+            toast(T.t("Нажми «Назад» ещё раз, чтобы выйти"))
         }
     }
 }

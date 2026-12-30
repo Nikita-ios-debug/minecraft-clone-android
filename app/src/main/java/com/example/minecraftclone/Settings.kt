@@ -190,12 +190,32 @@ object Settings {
         prefs(context).edit().putString("player_name", name.trim()).apply()
     }
 
-    // Back to the first start values. The world choice and the name stay.
+    // Language code: "ru" is the default.
+    fun language(context: Context): String =
+        prefs(context).getString("language", "ru")?.takeIf { code -> T.languages.any { it.code == code } } ?: "ru"
+
+    fun setLanguage(context: Context, code: String) {
+        prefs(context).edit().putString("language", code).apply()
+    }
+
+    // Chosen player skin id. The default is the first skin in the list.
+    fun skin(context: Context): String =
+        prefs(context).getString("skin", "").orEmpty()
+
+    fun setSkin(context: Context, id: String) {
+        prefs(context).edit().putString("skin", id).apply()
+    }
+
+    // Back to the first start values. The world choice, the name, the skin and the language stay.
     fun reset(context: Context) {
         val world = worldId(context)
         val name = playerName(context)
+        val skinId = skin(context)
+        val lang = language(context)
         prefs(context).edit().clear().apply()
         if (world.isNotEmpty()) setWorldId(context, world)
         if (name.isNotEmpty()) setPlayerName(context, name)
+        if (skinId.isNotEmpty()) setSkin(context, skinId)
+        setLanguage(context, lang)
     }
 }

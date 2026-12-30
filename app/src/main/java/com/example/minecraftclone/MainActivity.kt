@@ -54,13 +54,14 @@ class MainActivity : Activity() {
 
         applyImmersive()
         CrashLog.install(this)
+        T.load(this)
 
         // The game needs OpenGL ES 3.0. On an older phone say so instead of
         // showing a black screen: the GL context cannot be created there.
         if (!supportsOpenGl3()) {
-            CrashLog.note(this, "Игра не запущена: телефон без OpenGL ES 3.0")
+            CrashLog.note(this, T.t("Игра не запущена: телефон без OpenGL ES 3.0"))
             val message = TextView(this).apply {
-                text = "Телефон не поддерживает OpenGL ES 3.0.\nИгре нужна эта версия графики."
+                text = T.t("Телефон не поддерживает OpenGL ES 3.0.\nИгре нужна эта версия графики.")
                 textSize = 18f
                 gravity = Gravity.CENTER
                 setTextColor(Palette.TEXT)
@@ -102,12 +103,12 @@ class MainActivity : Activity() {
             world.id, world.seed)
         engine.worldName = world.name
 
-        jumpBtn = makeButton("⤒", "Прыжок") {
+        jumpBtn = makeButton("⤒", T.t("Прыжок")) {
             // The sound plays only when the jump really started.
             surfaceView.queueEvent { if (engine.player.jump()) SoundManager.playJump() }
         }
         // Block changes touch world data and GL buffers, so they run on the GL thread.
-        breakBtn = makeButton("⛏", "Сломать блок")
+        breakBtn = makeButton("⛏", T.t("Сломать блок"))
         // The break button works while it is held: cracks grow, then the block falls.
         breakBtn.setOnTouchListener { _, event ->
             when (event.actionMasked) {
@@ -122,18 +123,18 @@ class MainActivity : Activity() {
             }
             true
         }
-        placeBtn = makeButton("🧱", "Поставить блок") { surfaceView.queueEvent { engine.placeBlock() } }
-        runBtn = makeButton("🏃", "Бег") {
+        placeBtn = makeButton("🧱", T.t("Поставить блок")) { surfaceView.queueEvent { engine.placeBlock() } }
+        runBtn = makeButton("🏃", T.t("Бег")) {
             runActive = !runActive
             engine.setRunMode(runActive)
             runBtn.alpha = if (runActive) 1f else 0.6f
         }
-        homeBtn = makeButton("🏠", "На спавн") { surfaceView.queueEvent { engine.teleportToSpawn() } }
-        craftBtn = makeButton("🔨", "Крафт") { openCraft() }
-        toolBtn = makeButton("🛠", "Инструменты") { openTools() }
-        furnaceBtn = makeButton("🔥", "Печь") { openFurnace() }
-        allBlocksBtn = makeButton("🎒", "Все блоки") { openAllBlocks() }
-        pauseBtn = makeButton("☰", "Пауза") { showPause() }
+        homeBtn = makeButton("🏠", T.t("На спавн")) { surfaceView.queueEvent { engine.teleportToSpawn() } }
+        craftBtn = makeButton("🔨", T.t("Крафт")) { openCraft() }
+        toolBtn = makeButton("🛠", T.t("Инструменты")) { openTools() }
+        furnaceBtn = makeButton("🔥", T.t("Печь")) { openFurnace() }
+        allBlocksBtn = makeButton("🎒", T.t("Все блоки")) { openAllBlocks() }
+        pauseBtn = makeButton("☰", T.t("Пауза")) { showPause() }
 
         root.addView(jumpBtn)
         root.addView(breakBtn)
@@ -160,7 +161,7 @@ class MainActivity : Activity() {
         pauseOverlay.onResume = { hidePause() }
         pauseOverlay.onSave = {
             saveNow()
-            toast("Мир сохранён")
+            toast(T.t("Мир сохранён"))
         }
         pauseOverlay.onSettings = {
             SettingsDialog.show(this) { applySettings() }
@@ -168,23 +169,23 @@ class MainActivity : Activity() {
         pauseOverlay.onHelp = { HelpDialog.show(this) }
         pauseOverlay.onStats = {
             SoundManager.playClick()
-            val text = if (::engine.isInitialized) engine.statsText() else "Мир ещё не готов"
+            val text = if (::engine.isInitialized) engine.statsText() else T.t("Мир ещё не готов")
             dialogBuilder()
-                .setTitle("📊 Статистика")
+                .setTitle(T.t("📊 Статистика"))
                 .setMessage(text)
-                .setPositiveButton("Закрыть", null)
+                .setPositiveButton(T.t("Закрыть"), null)
                 .show()
         }
         pauseOverlay.onHome = {
             // Ask first: the home button sits next to the other buttons.
             dialogBuilder()
-                .setTitle("🏠 На спавн")
-                .setMessage("Вернуться на точку спавна?")
-                .setPositiveButton("Вернуться") { _, _ ->
+                .setTitle(T.t("🏠 На спавн"))
+                .setMessage(T.t("Вернуться на точку спавна?"))
+                .setPositiveButton(T.t("Вернуться")) { _, _ ->
                     surfaceView.queueEvent { engine.teleportToSpawn() }
                     hidePause()
                 }
-                .setNegativeButton("Отмена", null)
+                .setNegativeButton(T.t("Отмена"), null)
                 .show()
         }
         pauseOverlay.onMenu = { saveAndExit() }
@@ -216,7 +217,7 @@ class MainActivity : Activity() {
         }
 
         loadingView = TextView(this).apply {
-            text = "Загрузка мира…\n$worldName"
+            text = T.t("Загрузка мира…") + "\n$worldName"
             textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(Palette.TEXT)
@@ -241,7 +242,8 @@ class MainActivity : Activity() {
                 val savedSelected = engine.takeSavedSelected()
                 if (savedSelected >= 0) inventory.selectedIndex = savedSelected
                 if (engine.isReady) loadingView.visibility = ViewGroup.GONE
-                else loadingView.text = "Мир не загрузился\n${error ?: "неизвестная ошибка"}"
+                else loadingView.text = T.t("Мир не загрузился") + "\n" +
+                    (error ?: T.t("неизвестная ошибка"))
             }
         }.start()
 
@@ -274,7 +276,7 @@ class MainActivity : Activity() {
                 if (message == null) {
                     shaderErrorView.visibility = ViewGroup.GONE
                 } else {
-                    val text = message + "\nЖурнал: пауза → 📄 Отправить лог"
+                    val text = message + T.t("\nЖурнал: пауза → 📄 Отправить лог")
                     if (shaderErrorView.text?.toString() != text) shaderErrorView.text = text
                     shaderErrorView.visibility = ViewGroup.VISIBLE
                 }
@@ -289,7 +291,7 @@ class MainActivity : Activity() {
             if (engine.framesDrawn == 0 && !isFinishing) {
                 CrashLog.note(this, "Нет кадров за 15 с, EGL-конфиг: ${GameSurfaceView.chosenConfigInfo}")
                 loadingView.visibility = ViewGroup.VISIBLE
-                loadingView.text = "OpenGL не запустился\nТелефону нужна поддержка OpenGL ES 3.0"
+                loadingView.text = T.t("OpenGL не запустился\nТелефону нужна поддержка OpenGL ES 3.0")
             }
         }, 15000)
     }
@@ -402,7 +404,7 @@ class MainActivity : Activity() {
     // Only an aimed furnace opens: the block itself is the work place.
     private fun openFurnace() {
         if (engine.targetBlockType != BlockType.FURNACE) {
-            toast("Наведите прицел на печь")
+            toast(T.t("Наведите прицел на печь"))
             return
         }
         FurnaceDialog.show(

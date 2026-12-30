@@ -5,7 +5,7 @@ enum class ToolKind { PICKAXE, AXE, SHOVEL, MATERIAL }
 
 enum class ItemType(
     val id: Int,
-    val displayName: String,
+    private val nameRu: String,
     val kind: ToolKind,
     // How many blocks the tool can break before it falls apart.
     val durability: Int,
@@ -23,6 +23,8 @@ enum class ItemType(
     IRON_SHOVEL(8, "Железная лопата", ToolKind.SHOVEL, 250, 5f),
     IRON_INGOT(9, "Железный слиток", ToolKind.MATERIAL, 0, 0f),
     GOLD_INGOT(10, "Золотой слиток", ToolKind.MATERIAL, 0, 0f);
+
+    val displayName: String get() = T.t(nameRu)
 
     val isTool: Boolean get() = kind != ToolKind.MATERIAL
 

@@ -285,32 +285,32 @@ class GameEngine(
     fun pauseInfo(): String {
         val clock = if (::dayNight.isInitialized) dayNight.clockText() else "--:--"
         val day = if (::dayNight.isInitialized) dayNight.dayNumber else 1
-        val mode = if (creative) "творческий" else "выживание"
-        return "Мир: $worldName  •  $clock  •  день $day  •  сид $seed\n" +
-                "Режим: $mode  •  FPS $currentFps"
+        val mode = if (creative) T.t("творческий") else T.t("выживание")
+        return T.f("Мир: {}  •  {}  •  день {}  •  сид {}\nРежим: {}  •  FPS {}",
+            worldName, clock, day, seed, mode, currentFps)
     }
 
     // Full statistics for the pause screen.
     fun statsText(): String {
-        if (!::dayNight.isInitialized) return "Мир ещё не готов"
+        if (!::dayNight.isInitialized) return T.t("Мир ещё не готов")
         val clock = dayNight.clockText()
         val day = dayNight.dayNumber
         val biome = generator.biomeMapper.biomeAt(floorInt(player.x), floorInt(player.z))
         val minutes = (distanceWalked / 4f).toInt()
         return buildString {
-            append("Мир: ").append(worldName).append('\n')
-            append("Сид: ").append(seed).append('\n')
-            append("Время: ").append(clock).append(", день ").append(day).append('\n')
-            append("Биом: ").append(biome.displayName).append('\n')
-            append("Координаты: ").append(player.x.toInt()).append(", ")
+            append(T.t("Мир: ")).append(worldName).append('\n')
+            append(T.t("Сид: ")).append(seed).append('\n')
+            append(T.t("Время: ")).append(clock).append(T.t(", день ")).append(day).append('\n')
+            append(T.t("Биом: ")).append(biome.displayName).append('\n')
+            append(T.t("Координаты: ")).append(player.x.toInt()).append(", ")
             append(player.y.toInt()).append(", ").append(player.z.toInt()).append('\n')
-            append("Поставлено блоков: ").append(placedCount).append('\n')
-            append("Сломано блоков: ").append(brokenCount).append('\n')
-            append("Пройдено: ").append(distanceWalked.toInt()).append(" м (")
-            append(minutes).append(" мин)")
-            append("\nРежим: ").append(if (creative) "творческий" else "выживание")
-            append("\nЗдоровье: ").append(health.toInt()).append('/').append(MAX_HEALTH.toInt())
-            append("\nСмертей: ").append(deaths)
+            append(T.t("Поставлено блоков: ")).append(placedCount).append('\n')
+            append(T.t("Сломано блоков: ")).append(brokenCount).append('\n')
+            append(T.t("Пройдено: ")).append(distanceWalked.toInt()).append(T.t(" м ("))
+            append(minutes).append(T.t(" мин)"))
+            append(T.t("\nРежим: ")).append(if (creative) T.t("творческий") else T.t("выживание"))
+            append(T.t("\nЗдоровье: ")).append(health.toInt()).append('/').append(MAX_HEALTH.toInt())
+            append(T.t("\nСмертей: ")).append(deaths)
             append("\nFPS: ").append(currentFps)
         }
     }
@@ -619,7 +619,7 @@ class GameEngine(
         GLES30.glClearColor(0.05f + 0.50f * skyDay, 0.07f + 0.68f * skyDay,
             0.15f + 0.85f * skyDay, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
-        if (framesDrawn == 0) CrashLog.note(context, "Первый кадр нарисован")
+        if (framesDrawn == 0) CrashLog.note(context, T.t("Первый кадр нарисован"))
         framesDrawn++
         try {
             if (!ready) return
@@ -641,7 +641,7 @@ class GameEngine(
             // Safety net: an empty world is built again instead of staying empty.
             if (loadedChunks.isEmpty() && framesDrawn > 60) {
                 ensureChunk(playerChunk())
-                CrashLog.note(context, "Мир был пуст: чанк под игроком построен заново")
+                CrashLog.note(context, T.t("Мир был пуст: чанк под игроком построен заново"))
             }
 
             // One failed system must not freeze the whole picture.
@@ -1193,7 +1193,7 @@ class GameEngine(
         heldTool = null
         val name = tool.displayName
         surfaceView.post {
-            android.widget.Toast.makeText(context, "$name сломалась",
+            android.widget.Toast.makeText(context, T.f("{} сломалась", name),
                 android.widget.Toast.LENGTH_SHORT).show()
         }
     }
@@ -1240,7 +1240,7 @@ class GameEngine(
         health = MAX_HEALTH
         teleportToSpawn()
         surfaceView.post {
-            android.widget.Toast.makeText(context, "Вы погибли. Возврат на спавн.",
+            android.widget.Toast.makeText(context, T.t("Вы погибли. Возврат на спавн."),
                 android.widget.Toast.LENGTH_LONG).show()
         }
         Thread { saveWorld() }.start()
@@ -1517,7 +1517,7 @@ class GameEngine(
         if (needed.size > room) {
             if (!budgetNoteDone) {
                 budgetNoteDone = true
-                CrashLog.note(context, "Дальность ограничена памятью телефона: " +
+                CrashLog.note(context, T.t("Дальность ограничена памятью телефона: ") +
                     "${chunkBudget()} чанков, дальность $renderDistance")
             }
             while (needed.size > room.coerceAtLeast(1)) needed.removeAt(needed.size - 1)
@@ -1797,7 +1797,7 @@ class GameEngine(
         val status = IntArray(1)
         GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
         if (status[0] == 0) {
-            val stage = if (type == GLES30.GL_VERTEX_SHADER) "вершинного" else "фрагментного"
+            val stage = if (type == GLES30.GL_VERTEX_SHADER) T.t("вершинного") else T.t("фрагментного")
             val message = GLES30.glGetShaderInfoLog(sh)
             setShaderError("Ошибка $stage шейдера: $message")
             GLES30.glDeleteShader(sh)

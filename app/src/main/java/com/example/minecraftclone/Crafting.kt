@@ -92,7 +92,7 @@ object CraftDialog {
         }
 
         // Category row.
-        val categories = arrayOf("Все", "Постройка", "Декор", "Материалы", "Инстр.")
+        val categories = arrayOf(T.t("Все"), T.t("Постройка"), T.t("Декор"), T.t("Материалы"), T.t("Инстр."))
         var category = 0
         // The list is filled later, after the category row and the search field exist.
         var update: () -> Unit = {}
@@ -114,7 +114,7 @@ object CraftDialog {
 
         // Search field for a block name.
         val search = EditText(activity).apply {
-            hint = "Поиск по названию"
+            hint = T.t("Поиск по названию")
             setTextColor(Palette.TEXT)
             setHintTextColor(Palette.TEXT_DIM)
             textSize = 15f
@@ -156,7 +156,7 @@ object CraftDialog {
                             recipe.output.displayName)) continue
                     shown++
                     val can = count(recipe.input) >= recipe.inputCount
-                    val b = activity.panelButton("${recipe.title}   (есть: ${count(recipe.input)})",
+                    val b = activity.panelButton(T.f("{}   (есть: {})", recipe.title, count(recipe.input)),
                         textSizeSp = 15f)
                     b.isEnabled = can
                     b.alpha = if (can) 1f else 0.45f
@@ -190,7 +190,7 @@ object CraftDialog {
                     shown++
                     val have = recipe.inputBlock?.let { count(it) } ?: itemCount(recipe.inputItem!!)
                     val can = have >= recipe.inputCount
-                    val b = activity.panelButton("${recipe.title}   (есть: $have)", textSizeSp = 15f)
+                    val b = activity.panelButton(T.f("{}   (есть: {})", recipe.title, have), textSizeSp = 15f)
                     b.isEnabled = can
                     b.alpha = if (can) 1f else 0.45f
                     b.setOnClickListener {
@@ -208,7 +208,7 @@ object CraftDialog {
             }
             if (shown == 0) {
                 list.addView(android.widget.TextView(activity).apply {
-                    text = "Ничего не найдено"
+                    text = T.t("Ничего не найдено")
                     setTextColor(Color.WHITE)
                     textSize = 15f
                 })
@@ -226,9 +226,9 @@ object CraftDialog {
         update()
 
         activity.dialogBuilder()
-            .setTitle("🔨 Крафт")
+            .setTitle(T.t("🔨 Крафт"))
             .setView(root)
-            .setPositiveButton("Закрыть", null)
+            .setPositiveButton(T.t("Закрыть"), null)
             .show()
     }
 
@@ -240,9 +240,9 @@ object CraftDialog {
         activity.runOnUiThread {
             if (ok) {
                 SoundManager.playCraft()
-                Toast.makeText(activity, "Готово: $outputName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, T.f("Готово: {}", outputName), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(activity, "Не хватает: $inputName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, T.f("Не хватает: {}", inputName), Toast.LENGTH_SHORT).show()
             }
             after()
         }

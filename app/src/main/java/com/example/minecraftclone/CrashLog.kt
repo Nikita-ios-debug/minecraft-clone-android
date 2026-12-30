@@ -39,16 +39,16 @@ object CrashLog {
             val file = File(context.filesDir, NAME)
             if (!file.exists()) {
                 file.parentFile?.mkdirs()
-                file.writeText("Лог пуст: ошибок не было\n")
+                file.writeText(T.t("Лог пуст: ошибок не было\n"))
             }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "BlockCraft: лог ошибок")
+                putExtra(Intent.EXTRA_SUBJECT, T.t("BlockCraft: лог ошибок"))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(send, "Отправить лог"))
+            context.startActivity(Intent.createChooser(send, T.t("Отправить лог")))
         } catch (e: Exception) {
             Toast.makeText(context, "Не удалось отправить лог: ${e.message}", Toast.LENGTH_LONG).show()
         }

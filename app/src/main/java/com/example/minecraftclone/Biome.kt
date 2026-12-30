@@ -1,12 +1,14 @@
 package com.example.minecraftclone
 
-enum class Biome(val displayName: String, val baseHeight: Int, val treeDensity: Double) {
+enum class Biome(private val nameRu: String, val baseHeight: Int, val treeDensity: Double) {
     PLAINS("Равнины", 4, 0.005),
     FOREST("Лес", 5, 0.030),
     DESERT("Пустыня", 4, 0.0),
     MOUNTAINS("Горы", 12, 0.002),
     TUNDRA("Тундра", 3, 0.001),
-    OCEAN("Океан", -2, 0.0)
+    OCEAN("Океан", -2, 0.0);
+
+    val displayName: String get() = T.t(nameRu)
 }
 
 class BiomeMapper(seed: Int) {

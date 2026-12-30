@@ -33,7 +33,7 @@ object FurnaceDialog {
                 val outItem = recipe.outputItem
                 val outCount = if (outItem != null) itemCount(outItem) else
                     recipe.outputBlock?.let { count(it) } ?: 0
-                val label = "${recipe.title}   (есть: $have, готово: $outCount)"
+                val label = T.f("{}   (есть: {}, готово: {})", recipe.title, have, outCount)
                 val b = activity.panelButton(label, textSizeSp = 15f)
                 b.isEnabled = can
                 b.alpha = if (can) 1f else 0.45f
@@ -42,10 +42,10 @@ object FurnaceDialog {
                         activity.runOnUiThread {
                             if (ok) {
                                 SoundManager.playCraft()
-                                Toast.makeText(activity, "Готово: ${recipe.outputName}",
+                                Toast.makeText(activity, T.f("Готово: {}", recipe.outputName),
                                     Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(activity, "Не хватает: ${recipe.input.displayName}",
+                                Toast.makeText(activity, T.f("Не хватает: {}", recipe.input.displayName),
                                     Toast.LENGTH_SHORT).show()
                             }
                             build()
@@ -58,7 +58,7 @@ object FurnaceDialog {
                 list.addView(b, params)
             }
             list.addView(TextView(activity).apply {
-                text = "Печь работает без топлива. Слитки нужны для железных инструментов."
+                text = T.t("Печь работает без топлива. Слитки нужны для железных инструментов.")
                 setTextColor(Palette.TEXT_DIM)
                 textSize = 13f
             })
@@ -66,9 +66,9 @@ object FurnaceDialog {
         build()
 
         activity.dialogBuilder()
-            .setTitle("🔥 Печь")
+            .setTitle(T.t("🔥 Печь"))
             .setView(root)
-            .setPositiveButton("Закрыть", null)
+            .setPositiveButton(T.t("Закрыть"), null)
             .show()
     }
 }

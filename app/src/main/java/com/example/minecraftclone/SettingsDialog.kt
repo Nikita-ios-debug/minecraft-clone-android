@@ -1,5 +1,6 @@
 package com.example.minecraftclone
 
+import android.app.Activity
 import android.content.Context
 import android.view.Gravity
 import android.widget.CheckBox
@@ -12,8 +13,15 @@ object SettingsDialog {
     fun show(context: Context, onClose: () -> Unit = {}) {
         val panel = context.card(20f)
 
+        // Language.
+        panel.addView(context.sectionLabel(T.t("ЯЗЫК")))
+        val languageButton = context.panelButton(
+            "🌐  " + T.languageName(Settings.language(context)), Palette.BLUE, 15f)
+        languageButton.setOnClickListener { showLanguagePicker(context) }
+        panel.addView(languageButton, blockParams(context, 10f))
+
         // Graphics.
-        panel.addView(context.sectionLabel("ГРАФИКА"))
+        panel.addView(context.sectionLabel(T.t("ГРАФИКА")))
         // The real limit of this phone: the slider and the names use it.
         val chunkLimit = Settings.maxChunks(context)
         val maxDistance = chunkLimit.coerceIn(2, 12)
@@ -35,13 +43,13 @@ object SettingsDialog {
         }
         panel.addView(frameRateButton, blockParams(context, 10f))
 
-        val fovBar = slider(context, panel, "Угол обзора", 40,
+        val fovBar = slider(context, panel, T.t("Угол обзора"), 40,
             (Settings.fov(context) - 60f).toInt().coerceIn(0, 40), "${Settings.fov(context).toInt()}°") {
             Settings.setFov(context, 60f + it)
             "${60 + it}°"
         }
 
-        val distanceBar = slider(context, panel, "Дальность прорисовки", maxDistance - 2, run {
+        val distanceBar = slider(context, panel, T.t("Дальность прорисовки"), maxDistance - 2, run {
             val value = Settings.renderDistance(context)
             if (value in 2..12) (value - 2).coerceAtMost(maxDistance - 2) else 0
         }, distanceText(run {
@@ -54,45 +62,45 @@ object SettingsDialog {
         }
         // Say the truth: this phone cannot hold more chunks than this.
         panel.addView(TextView(context).apply {
-            text = "Предел этого телефона: $maxDistance чанков"
+            text = T.f("Предел этого телефона: {} чанков", maxDistance)
             setTextColor(Palette.TEXT_DIM)
             textSize = 13f
         }, blockParams(context, 10f))
 
         // Controls.
-        panel.addView(context.sectionLabel("УПРАВЛЕНИЕ"))
-        val sensBar = slider(context, panel, "Чувствительность обзора", 270,
+        panel.addView(context.sectionLabel(T.t("УПРАВЛЕНИЕ")))
+        val sensBar = slider(context, panel, T.t("Чувствительность обзора"), 270,
             ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt().coerceIn(0, 270),
             sensitivityText(((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt())) {
             Settings.setSensitivity(context, 0.3f + it / 270f * 2.7f)
             sensitivityText(it)
         }
-        val moveSensBar = slider(context, panel, "Чувствительность стика движения", 150,
+        val moveSensBar = slider(context, panel, T.t("Чувствительность стика движения"), 150,
             ((Settings.moveSensitivity(context) - 0.5f) * 100f).toInt().coerceIn(0, 150),
             "%.1f×".format(Settings.moveSensitivity(context))) {
             Settings.setMoveSensitivity(context, 0.5f + it / 100f)
             "%.1f×".format(0.5f + it / 100f)
         }
-        panel.addView(checkBox(context, "Инвертировать обзор по вертикали", Settings.invertY(context)) {
+        panel.addView(checkBox(context, T.t("Инвертировать обзор по вертикали"), Settings.invertY(context)) {
             Settings.setInvertY(context, it)
         }, checkParams())
-        panel.addView(checkBox(context, "Авто-прыжок на ступеньку", Settings.autoJump(context)) {
+        panel.addView(checkBox(context, T.t("Авто-прыжок на ступеньку"), Settings.autoJump(context)) {
             Settings.setAutoJump(context, it)
         }, checkParams())
-        panel.addView(checkBox(context, "Вибрация при разрушении блока", Settings.vibration(context)) {
+        panel.addView(checkBox(context, T.t("Вибрация при разрушении блока"), Settings.vibration(context)) {
             Settings.setVibration(context, it)
             Vibrate.enabled = it
         }, checkParams())
 
         // Sound.
-        panel.addView(context.sectionLabel("ЗВУК"))
-        val volumeBar = slider(context, panel, "Громкость звука", 100,
+        panel.addView(context.sectionLabel(T.t("ЗВУК")))
+        val volumeBar = slider(context, panel, T.t("Громкость звука"), 100,
             (Settings.volume(context) * 100f).toInt().coerceIn(0, 100),
             "${(Settings.volume(context) * 100f).toInt()}%") {
             Settings.setVolume(context, it / 100f)
             "$it%"
         }
-        val musicBar = slider(context, panel, "Громкость музыки", 100,
+        val musicBar = slider(context, panel, T.t("Громкость музыки"), 100,
             (Settings.musicVolume(context) * 100f).toInt().coerceIn(0, 100),
             "${(Settings.musicVolume(context) * 100f).toInt()}%") {
             Settings.setMusicVolume(context, it / 100f)
@@ -100,38 +108,38 @@ object SettingsDialog {
             SoundManager.applyMusicVolume()
             "$it%"
         }
-        panel.addView(checkBox(context, "Звук", Settings.sound(context)) {
+        panel.addView(checkBox(context, T.t("Звук"), Settings.sound(context)) {
             Settings.setSound(context, it)
         }, checkParams())
 
         // World and screen.
-        panel.addView(context.sectionLabel("МИР И ЭКРАН"))
-        val dayBar = slider(context, panel, "Длина суток", 18,
+        panel.addView(context.sectionLabel(T.t("МИР И ЭКРАН")))
+        val dayBar = slider(context, panel, T.t("Длина суток"), 18,
             (Settings.dayMinutes(context) - 2f).toInt().coerceIn(0, 18),
-            "${Settings.dayMinutes(context).toInt()} мин") {
+            T.f("{} мин", Settings.dayMinutes(context).toInt())) {
             Settings.setDayMinutes(context, 2f + it)
-            "${2 + it} мин"
+            T.f("{} мин", 2 + it)
         }
-        panel.addView(checkBox(context, "Показывать информацию", Settings.showHud(context)) {
+        panel.addView(checkBox(context, T.t("Показывать информацию"), Settings.showHud(context)) {
             Settings.setShowHud(context, it)
         }, checkParams())
-        panel.addView(checkBox(context, "Показывать FPS", Settings.showFps(context)) {
+        panel.addView(checkBox(context, T.t("Показывать FPS"), Settings.showFps(context)) {
             Settings.setShowFps(context, it)
         }, checkParams())
-        panel.addView(checkBox(context, "Показывать координаты", Settings.showCoords(context)) {
+        panel.addView(checkBox(context, T.t("Показывать координаты"), Settings.showCoords(context)) {
             Settings.setShowCoords(context, it)
         }, checkParams())
-        panel.addView(checkBox(context, "Творческий режим (блоки не тратятся)", Settings.creative(context)) {
+        panel.addView(checkBox(context, T.t("Творческий режим (блоки не тратятся)"), Settings.creative(context)) {
             Settings.setCreative(context, it)
         }, checkParams())
-        panel.addView(checkBox(context, "Автосохранение каждые 30 секунд", Settings.autoSave(context)) {
+        panel.addView(checkBox(context, T.t("Автосохранение каждые 30 секунд"), Settings.autoSave(context)) {
             Settings.setAutoSave(context, it)
         }, checkParams())
-        panel.addView(checkBox(context, "Ночные враги (зомби)", Settings.enemies(context)) {
+        panel.addView(checkBox(context, T.t("Ночные враги (зомби)"), Settings.enemies(context)) {
             Settings.setEnemies(context, it)
         }, checkParams())
 
-        val resetButton = context.panelButton("↺  Сбросить настройки", Palette.DANGER, 15f)
+        val resetButton = context.panelButton(T.t("↺  Сбросить настройки"), Palette.DANGER, 15f)
         resetButton.setOnClickListener {
             Settings.reset(context)
             quality = Settings.quality(context)
@@ -145,7 +153,7 @@ object SettingsDialog {
             musicBar.progress = (Settings.musicVolume(context) * 100f).toInt()
             distanceBar.progress = 0
             dayBar.progress = (Settings.dayMinutes(context) - 2f).toInt()
-            context.toast("Настройки сброшены")
+            context.toast(T.t("Настройки сброшены"))
         }
         val resetParams = blockParams(context, 4f)
         resetParams.topMargin = context.dp(12f)
@@ -153,10 +161,30 @@ object SettingsDialog {
 
         // The list is long on a small screen, so it scrolls.
         context.dialogBuilder()
-            .setTitle("⚙ Настройки")
+            .setTitle(T.t("⚙ Настройки"))
             .setView(context.scrollWrap(panel))
-            .setPositiveButton("Готово") { _, _ -> onClose() }
+            .setPositiveButton(T.t("Готово")) { _, _ -> onClose() }
             .setOnCancelListener { onClose() }
+            .show()
+    }
+
+    // Language list: the name of every language is written in that language.
+    private fun showLanguagePicker(context: Context) {
+        val codes = T.languages.map { it.code }
+        val names = T.languages.map { it.nativeName }.toTypedArray()
+        var dialog: android.app.AlertDialog? = null
+        dialog = context.dialogBuilder()
+            .setTitle(T.t("🌐 Язык"))
+            .setItems(names) { _, which ->
+                SoundManager.playClick()
+                val code = codes[which]
+                Settings.setLanguage(context, code)
+                T.load(context, code)
+                dialog?.dismiss()
+                // Rebuild the screen in the new language.
+                (context as? Activity)?.takeIf { !it.isFinishing }?.recreate()
+            }
+            .setNegativeButton(T.t("Закрыть"), null)
             .show()
     }
 
@@ -227,23 +255,23 @@ object SettingsDialog {
             else -> 10
         }.coerceAtMost(limit)
         val name = when (level) {
-            0 -> "Низкое"
-            1 -> "Среднее"
-            2 -> "Высокое"
-            else -> "Ультра"
+            0 -> T.t("Низкое")
+            1 -> T.t("Среднее")
+            2 -> T.t("Высокое")
+            else -> T.t("Ультра")
         }
-        return "$name (дальность $distance)"
+        return "${T.t(name)} (${T.f("дальность {}", distance)})"
     }
 
     // Row text for the frame rate button.
     private fun frameRateText(value: Int): String = when (value) {
-        0 -> "Частота кадров: 60"
-        1 -> "Частота кадров: 120"
-        else -> "Частота кадров: без ограничений"
+        0 -> T.t("Частота кадров: 60")
+        1 -> T.t("Частота кадров: 120")
+        else -> T.t("Частота кадров: без ограничений")
     }
 
     private fun distanceText(progress: Int): String =
-        if (progress == 0) "как в качестве" else "${progress + 2} чанков"
+        if (progress == 0) T.t("как в качестве") else T.f("{} чанков", progress + 2)
 
     private fun sensitivityText(progress: Int): String = "%.1f×".format(0.3f + progress / 270f * 2.7f)
 }

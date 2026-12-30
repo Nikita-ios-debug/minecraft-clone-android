@@ -13,7 +13,7 @@ class GameSurfaceView(context: Context) : GLSurfaceView(context) {
         const val EGL_OPENGL_ES2_BIT = 4
         // The config that was chosen, for errors.log.
         @Volatile
-        var chosenConfigInfo = "не выбран"
+        var chosenConfigInfo = T.t("не выбран")
     }
 
     init {
@@ -61,7 +61,7 @@ class GameSurfaceView(context: Context) : GLSurfaceView(context) {
                     }
                 }
             }
-            chosenConfigInfo = "нет подходящего EGL-конфига"
+            chosenConfigInfo = T.t("нет подходящего EGL-конфига")
             throw IllegalArgumentException("No EGL config for this phone")
         }
 

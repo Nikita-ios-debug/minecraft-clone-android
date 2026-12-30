@@ -1,0 +1,256 @@
+# Deutsch
+   ✔ в руке	   ✔ in der Hand
+FPS {}   {} м	FPS {}   {} m
+{}   (есть: {})	{}   (du hast: {})
+{}   (есть: {}, готово: {})	{}   (du hast: {}, fertig: {})
+{}  {}   день {}   {}	{}  {}   Tag {}   {}
+{} мин	{} Min.
+{} сломалась	{} ist kaputt
+{} чанков	{} Chunks
+Авто-прыжок на ступеньку	Auto-Sprung über Stufen
+Автор: Nikita-ios-debug	Autor: Nikita-ios-debug
+Автосохранение каждые 30 секунд	Autospeichern alle 30 Sekunden
+Алекс	Alex
+Алмаз	Diamant
+Бег	Rennen
+Белая шерсть	Weiße Wolle
+Биом: 	Biom: 
+Булыжник	Bruchstein
+В	O
+В руке: {}	In der Hand: {}
+ВОКСЕЛЬНАЯ ПЕСОЧНИЦА	VOXEL-SANDBOX
+Вернуться	Zurück
+Вернуться на точку спавна?	Zum Spawnpunkt zurückkehren?
+Вибрация при разрушении блока	Vibration beim Blockabbau
+Вода	Wasser
+Воздух	Luft
+Воксельная песочница на Kotlin и OpenGL ES.	Voxel-Sandbox mit Kotlin und OpenGL ES.
+Время: 	Zeit: 
+Все	Alle
+Все блоки	Alle Blöcke
+Вулканический камень	Vulkanstein
+Вы погибли. Возврат на спавн.	Du bist gestorben. Zurück zum Spawn.
+Высокое	Hoch
+ГРАФИКА	GRAFIK
+Глина	Ton
+Горы	Berge
+Готово	Fertig
+Готово: {}	Fertig: {}
+Гравий	Kies
+Графика: низкая	Grafik: niedrig
+Графика: средняя	Grafik: mittel
+Громкость звука	Lautstärke Ton
+Громкость музыки	Musiklautstärke
+Дальность прорисовки	Sichtweite
+Декор	Dekor
+Дерево	Holz
+Деревянная кирка	Holzspitzhacke
+Деревянная лопата	Holzschaufel
+Деревянный топор	Holzaxt
+Длина суток	Tageslänge
+Доски	Bretter
+Дёрн	Rasen
+Железная кирка	Eisenspitzhacke
+Железная лопата	Eisenschaufel
+Железный слиток	Eisenbarren
+Железный топор	Eisenaxt
+Железо	Eisen
+Жёлтая шерсть	Gelbe Wolle
+З	W
+ЗВУК	TON
+Загрузка мира…	Welt wird geladen…
+Закрыть	Schließen
+Звук	Ton
+Земля	Erde
+Золото	Gold
+Золотой слиток	Goldbarren
+Зомби	Zombie
+Игрок	Spieler
+Игрок: {}	Spieler: {}
+Инвертировать обзор по вертикали	Vertikale Sicht umkehren
+Инстр.	Werkz.
+Инструментов нет. Сделайте их в крафте: 3 доски или 3 булыжника.	Keine Werkzeuge. Stelle sie her: 3 Bretter oder 3 Bruchstein.
+Инструменты	Werkzeuge
+Как тебя зовут?	Wie heißt du?
+Кактус	Kaktus
+Каменная кирка	Steinspitzhacke
+Каменная лопата	Steinschaufel
+Каменный кирпич	Steinziegel
+Каменный топор	Steinaxt
+Камень	Stein
+Кирпич	Ziegel
+Книжная полка	Bücherregal
+Координаты: 	Koordinaten: 
+Копия мира сохранена	Weltkopie gespeichert
+Коренная порода	Grundgestein
+Красная шерсть	Rote Wolle
+Крафт	Bauen
+Крипер	Creeper
+Лес	Wald
+Листва	Laub
+Лёд	Eis
+МИР И ЭКРАН	WELT UND BILDSCHIRM
+Материалы	Materialien
+Мир	Welt
+Мир 1	Welt 1
+Мир {}	Welt {}
+Мир ещё не готов	Welt ist noch nicht bereit
+Мир не загрузился	Welt konnte nicht laden
+Мир сброшен	Welt zurückgesetzt
+Мир сохранён	Welt gespeichert
+Мир удалён	Welt gelöscht
+Мир: 	Welt: 
+Мир: {}	Welt: {}
+Мир: {}  •  {}  •  день {}  •  сид {}\nРежим: {}  •  FPS {}	Welt: {}  •  {}  •  Tag {}  •  Seed {}\nModus: {}  •  FPS {}
+Миров на устройстве: {}	Welten auf diesem Gerät: {}
+Миров пока нет. Нажми «＋ Новый мир».	Noch keine Welten. Tippe auf „＋ Neue Welt“.
+Мшистый булыжник	Moosbruchstein
+Мшистый камень	Moosstein
+На спавн	Zum Spawn
+Наведите прицел на печь	Ziele auf einen Ofen
+Нажми «Назад» ещё раз, чтобы выйти	Noch einmal Zurück drücken zum Beenden
+Нажмите на блок: он встанет в выбранный слот внизу.	Tippe einen Block an: er kommt in das gewählte Feld unten.
+Название мира	Weltname
+Наковальня	Amboss
+Настройки сброшены	Einstellungen zurückgesetzt
+Не хватает: {}	Fehlt: {}
+Низкое	Niedrig
+Ниндзя	Ninja
+Ничего не найдено	Nichts gefunden
+Новый мир	Neue Welt
+Ночные враги (зомби)	Nachtfeinde (Zombies)
+Обсидиан	Obsidian
+Океан	Ozean
+Отмена	Abbrechen
+Отправить лог	Log senden
+ПАУЗА	PAUSE
+Пауза	Pause
+Переименовать мир	Welt umbenennen
+Песок	Sand
+Песчаник	Sandstein
+Печь	Ofen
+Печь работает без топлива. Слитки нужны для железных инструментов.	Der Ofen braucht keinen Brennstoff. Barren sind für Eisenwerkzeuge nötig.
+Поиск по названию	Nach Name suchen
+Пока нечего копировать	Noch nichts zu kopieren
+Показывать FPS	FPS zeigen
+Показывать информацию	Infos zeigen
+Показывать координаты	Koordinaten zeigen
+Понятно	Verstanden
+Поставил {}   сломал {}	Gesetzt {}   abgebaut {}
+Поставить блок	Block setzen
+Поставлено блоков: 	Blöcke gesetzt: 
+Постройка	Bauen
+Правила	Regeln
+Предел этого телефона: {} чанков	Grenze dieses Telefons: {} Chunks
+Пройдено: 	Weg: 
+Прыжок	Springen
+Пустыня	Wüste
+Равнины	Ebenen
+Резной камень	Geschnitzter Stein
+Робот	Roboter
+С	N
+СВ	NO
+СЗ	NW
+Сброс мира	Welt zurücksetzen
+Сбросить	Zurücksetzen
+Свои текстуры блоков, звуки, крафт, животные,\nсмена дня и ночи, сохранение миров.	Eigene Blocktexturen, Geräusche, Bauen, Tiere,\nTag und Nacht, Speichern der Welten.
+Сид (необязательно, число)	Seed (optional, Zahl)
+Сид: 	Seed: 
+Синяя шерсть	Blaue Wolle
+Скелет	Skelett
+Сломано блоков: 	Blöcke abgebaut: 
+Сломать блок	Block abbauen
+Снег	Schnee
+Снежный блок	Schneeblock
+Сноп сена	Heuballen
+Создать	Erstellen
+Сохранить	Speichern
+Среднее	Mittel
+Стекло	Glas
+Стив	Steve
+Твой ник	Dein Name
+Творческий режим	Kreativmodus
+Творческий режим (блоки не тратятся)	Kreativmodus (Blöcke werden nicht verbraucht)
+Трава	Gras
+Трава высокая	Hohes Gras
+Тундра	Tundra
+УПРАВЛЕНИЕ	STEUERUNG
+Убрать инструмент	Werkzeug wegstecken
+Угол обзора	Sichtfeld
+Уголь	Kohle
+Удалить	Löschen
+Удалить мир	Welt löschen
+Удалить мир «{}» вместе с постройками? Это нельзя отменить.	Welt „{}“ mit allen Bauten löschen? Das kann nicht rückgängig gemacht werden.
+Удалить постройки в мире «{}»? Мир будет сгенерирован заново.	Bauten in Welt „{}“ löschen? Die Welt wird neu erzeugt.
+Ультра	Ultra
+Управление	Steuerung
+Факел	Fackel
+Цветок	Blume
+Цель: {}	Ziel: {}
+Частота кадров: 120	Bilder pro Sekunde: 120
+Частота кадров: 60	Bilder pro Sekunde: 60
+Частота кадров: без ограничений	Bilder pro Sekunde: unbegrenzt
+Чувствительность обзора	Sicht-Empfindlichkeit
+Чувствительность стика движения	Empfindlichkeit des Bewegungssticks
+Чёрная шерсть	Schwarze Wolle
+Ю	S
+ЮВ	SO
+ЮЗ	SW
+ЯЗЫК	SPRACHE
+выживание	Überleben
+дальность {}	Sichtweite {}
+звук вкл	Ton an
+звук выкл	Ton aus
+как в качестве	wie in Grafik
+м/с	m/s
+неизвестная ошибка	unbekannter Fehler
+прочность {}/{}	Haltbarkeit {}/{}
+сид {}  ·  правок {}  ·  {} КБ	Seed {}  ·  Änderungen {}  ·  {} KB
+творческий	kreativ
+• Вода замедляет и даёт плыть вверх.	• Wasser bremst und lässt dich nach oben schwimmen.
+• Днём животные убегают, ночью выходят зомби.	• Tags fliehen Tiere, nachts kommen Zombies.
+• Коренную породу сломать нельзя.	• Grundgestein kann nicht abgebaut werden.
+• Левый джойстик — ходьба.	• Linker Stick — laufen.
+• Мир сохраняется сам каждые 30 секунд.	• Die Welt speichert sich alle 30 Sekunden.
+• Правый джойстик — обзор.	• Rechter Stick — umsehen.
+• Смену языка и чувствительность стиков ищи в настройках.	• Sprache und Stick-Empfindlichkeit stehen in den Einstellungen.
+• Творческий режим в настройках: блоки не тратятся.	• Kreativmodus in den Einstellungen: Blöcke werden nicht verbraucht.
+• ⛏ — держи, чтобы сломать блок.	• ⛏ — halten, um einen Block abzubauen.
+• ⤒ — прыжок, в воде — плыть вверх.	• ⤒ — springen, im Wasser nach oben schwimmen.
+• 🏃 — бег (работает при движении вперёд).	• 🏃 — rennen (funktioniert vorwärts).
+• 🏠 — на спавн, ☰ — пауза и настройки.	• 🏠 — zum Spawn, ☰ — Pause und Einstellungen.
+• 🔨 — крафт, 🛠 — инструменты, 🔥 — печь.	• 🔨 — bauen, 🛠 — Werkzeuge, 🔥 — Ofen.
+• 🧱 — поставить выбранный блок.	• 🧱 — den gewählten Block setzen.
+ℹ  Об игре	ℹ  Über das Spiel
+ℹ Об игре	ℹ Über das Spiel
+↺  Сбросить настройки	↺  Einstellungen zurücksetzen
+▶  Играть	▶  Spielen
+▶  Продолжить	▶  Weiter
+⚙  Настройки	⚙  Einstellungen
+⚙ Настройки	⚙ Einstellungen
+✏  Переименовать	✏  Umbenennen
+✕  Выход	✕  Beenden
+❓  Помощь	❓  Hilfe
+❓ Управление	❓ Steuerung
+＋ Новый мир	＋ Neue Welt
+🌍  Миры	🌍  Welten
+🌍 Миры	🌍 Welten
+🌐 Язык	🌐 Sprache
+🌧  дождь	🌧  Regen
+🎨  Скин	🎨  Skin
+🎨  Скин: {}	🎨  Skin: {}
+🎨 Выбор скина	🎨 Skin wählen
+🏠  На спавн	🏠  Zum Spawn
+🏠 На спавн	🏠 Zum Spawn
+💾  Сохранить	💾  Speichern
+💾  Сохранить копию	💾  Kopie speichern
+💾 сохранено	💾 gespeichert
+📄  Отправить лог	📄  Log senden
+📊  Статистика	📊  Statistik
+📊 Статистика	📊 Statistik
+🔥 Печь	🔥 Ofen
+🔨 Крафт	🔨 Bauen
+🗑  Удалить мир	🗑  Welt löschen
+🚪  В меню	🚪  Zum Menü
+🛠 Инструменты	🛠 Werkzeuge
+🧱 Все блоки	🧱 Alle Blöcke

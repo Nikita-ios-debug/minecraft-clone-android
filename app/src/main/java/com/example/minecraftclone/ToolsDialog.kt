@@ -43,9 +43,10 @@ object ToolsDialog {
             if (have <= 0) continue
             shown++
             val points = durability(type)
-            val mark = if (type == held) "   ✔ в руке" else ""
+            val mark = if (type == held) T.t("   ✔ в руке") else ""
             val row = activity.panelButton(
-                "${type.icon} ${type.displayName}\nпрочность $points/${type.durability}   x$have$mark",
+                "${type.icon} ${type.displayName}\n" +
+                    T.f("прочность {}/{}", points, type.durability) + "   x$have$mark",
                 if (type == held) Palette.ACCENT else Palette.BLUE, 14f)
             row.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
             row.setOnClickListener {
@@ -62,14 +63,14 @@ object ToolsDialog {
 
         if (shown == 0) {
             list.addView(TextView(activity).apply {
-                text = "Инструментов нет. Сделайте их в крафте: 3 доски или 3 булыжника."
+                text = T.t("Инструментов нет. Сделайте их в крафте: 3 доски или 3 булыжника.")
                 setTextColor(Color.WHITE)
                 textSize = 15f
             })
         }
 
         if (held != null) {
-            val away = activity.panelButton("Убрать инструмент", Palette.DANGER, 14f)
+            val away = activity.panelButton(T.t("Убрать инструмент"), Palette.DANGER, 14f)
             away.setOnClickListener {
                 SoundManager.playClick()
                 onPick(null)
@@ -79,9 +80,9 @@ object ToolsDialog {
         }
 
         dialog = activity.dialogBuilder()
-            .setTitle("🛠 Инструменты")
+            .setTitle(T.t("🛠 Инструменты"))
             .setView(root)
-            .setPositiveButton("Закрыть", null)
+            .setPositiveButton(T.t("Закрыть"), null)
             .show()
     }
 }

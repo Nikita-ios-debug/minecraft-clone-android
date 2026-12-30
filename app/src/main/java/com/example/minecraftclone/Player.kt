@@ -98,7 +98,7 @@ class Player(var x: Float = 0f, var y: Float = 20f, var z: Float = 0f) {
     // Compass letter for the HUD: yaw 0 looks to -Z, which is north.
     fun facing(): String {
         val deg = Math.toDegrees(yaw.toDouble())
-        val names = arrayOf("С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ")
+        val names = arrayOf(T.t("С"), T.t("СВ"), T.t("В"), T.t("ЮВ"), T.t("Ю"), T.t("ЮЗ"), T.t("З"), T.t("СЗ"))
         val index = (((deg % 360) + 360) % 360 / 45.0).toInt() % 8
         return names[index]
     }

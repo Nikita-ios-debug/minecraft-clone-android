@@ -351,8 +351,8 @@ class SkyRenderer(private val context: Context) {
     }
 
     private fun createProgram(vs: String, fs: String): Int {
-        val v = compile(GLES30.GL_VERTEX_SHADER, vs, "вершинный")
-        val f = compile(GLES30.GL_FRAGMENT_SHADER, fs, "фрагментный")
+        val v = compile(GLES30.GL_VERTEX_SHADER, vs, T.t("вершинный"))
+        val f = compile(GLES30.GL_FRAGMENT_SHADER, fs, T.t("фрагментный"))
         if (v == 0 || f == 0) return 0
         val p = GLES30.glCreateProgram()
         GLES30.glAttachShader(p, v)
