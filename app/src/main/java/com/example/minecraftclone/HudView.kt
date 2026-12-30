@@ -79,6 +79,10 @@ class HudView(context: Context) : View(context) {
         val left = 14f * density
         var y = 12f * density
 
+        // The player name is always on screen, like the hearts.
+        val name = Settings.playerName(context).ifBlank { "Игрок" }
+        y = drawChip(canvas, "Игрок: $name", left, y, Palette.TEXT) + 6f * density
+
         // Health is always on screen, even when the info chips are off.
         y = drawHearts(canvas, left, y) + 8f * density
         if (showHud) {

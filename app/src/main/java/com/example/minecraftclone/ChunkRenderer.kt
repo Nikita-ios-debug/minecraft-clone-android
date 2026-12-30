@@ -137,9 +137,12 @@ class ChunkRenderer(private val world: World, private val context: Context) {
     }
 
     // Blocks of one type and one picture share a mesh.
+    // Plain arrays, not boxed lists: chunk rebuilds run on every block edit.
     private class MeshBuilder(val type: BlockType, val texName: String) {
-        val verts = ArrayList<Float>()
-        val idx = ArrayList<Short>()
+        var verts = FloatArray(FLOATS_PER_VERTEX * 64)
+        var vertCount = 0
+        var idx = ShortArray(96)
+        var idxCount = 0
 
         fun addQuad(
             x0: Float, y0: Float, z0: Float,
@@ -149,43 +152,53 @@ class ChunkRenderer(private val world: World, private val context: Context) {
             nx: Float, ny: Float, nz: Float,
             flip: Boolean = false
         ) {
-            val base = (verts.size / FLOATS_PER_VERTEX).toShort()
-            fun vertex(x: Float, y: Float, z: Float, u: Float, v: Float) {
-                verts.add(x); verts.add(y); verts.add(z)
-                verts.add(nx); verts.add(ny); verts.add(nz)
-                verts.add(u); verts.add(v)
+            var v = vertCount * FLOATS_PER_VERTEX
+            if (v + 4 * FLOATS_PER_VERTEX > verts.size) verts = verts.copyOf(verts.size * 2)
+            val base = vertCount.toShort()
+            fun vertex(x: Float, y: Float, z: Float, u: Float, vv: Float) {
+                verts[v++] = x; verts[v++] = y; verts[v++] = z
+                verts[v++] = nx; verts[v++] = ny; verts[v++] = nz
+                verts[v++] = u; verts[v++] = vv
             }
             vertex(x0, y0, z0, 0f, 1f)
             vertex(x1, y1, z1, 1f, 1f)
             vertex(x2, y2, z2, 1f, 0f)
             vertex(x3, y3, z3, 0f, 0f)
+            vertCount += 4
+
+            var i = idxCount
+            if (i + 6 > idx.size) idx = idx.copyOf(idx.size * 2)
 
             // The side faces are given in clockwise order from outside, so only
             // here the two triangles are wound the other way. Without this the
             // phone drops the walls and only the tops of the blocks show.
             if (flip) {
-                idx.add(base)
-                idx.add((base + 2).toShort())
-                idx.add((base + 1).toShort())
-                idx.add(base)
-                idx.add((base + 3).toShort())
-                idx.add((base + 2).toShort())
+                idx[i++] = base
+                idx[i++] = (base + 2).toShort()
+                idx[i++] = (base + 1).toShort()
+                idx[i++] = base
+                idx[i++] = (base + 3).toShort()
+                idx[i++] = (base + 2).toShort()
             } else {
-                idx.add(base)
-                idx.add((base + 1).toShort())
-                idx.add((base + 2).toShort())
-                idx.add(base)
-                idx.add((base + 2).toShort())
-                idx.add((base + 3).toShort())
+                idx[i++] = base
+                idx[i++] = (base + 1).toShort()
+                idx[i++] = (base + 2).toShort()
+                idx[i++] = base
+                idx[i++] = (base + 2).toShort()
+                idx[i++] = (base + 3).toShort()
             }
+            idxCount = i
         }
     }
 
     fun buildChunkMeshes(key: ChunkKey): List<MeshData> {
-        val blocks = world.blocksInChunk(key)
-        val builders = LinkedHashMap<String, MeshBuilder>()
+        val entries = world.chunkEntries(key) ?: return emptyList()
+        // Two levels: block type, then picture name. No key string per face.
+        val builders = LinkedHashMap<Int, LinkedHashMap<String, MeshBuilder>>()
 
-        for ((p, type) in blocks) {
+        for (entry in entries) {
+            val p = entry.key
+            val type = entry.value
             val cx = p.x.toFloat()
             val cy = p.y.toFloat()
             val cz = p.z.toFloat()
@@ -195,10 +208,11 @@ class ChunkRenderer(private val world: World, private val context: Context) {
                 val nx = when (face) { 0 -> 1; 1 -> -1; else -> 0 }
                 val ny = when (face) { 2 -> 1; 3 -> -1; else -> 0 }
                 val nz = when (face) { 4 -> 1; 5 -> -1; else -> 0 }
-                if (!shouldRender(p.add(nx, ny, nz), type)) continue
+                if (!shouldRender(p.x + nx, p.y + ny, p.z + nz, type)) continue
 
                 val tex = TexturePack.cachedName(type, face)
-                val builder = builders.getOrPut("${type.id}|$tex") { MeshBuilder(type, tex) }
+                val typeBuilders = builders.getOrPut(type.id) { LinkedHashMap() }
+                val builder = typeBuilders.getOrPut(tex) { MeshBuilder(type, tex) }
                 when (face) {
                     0 -> builder.addQuad(cx + h, cy - h, cz - h, cx + h, cy - h, cz + h,
                         cx + h, cy + h, cz + h, cx + h, cy + h, cz - h, 1f, 0f, 0f, true)
@@ -216,29 +230,31 @@ class ChunkRenderer(private val world: World, private val context: Context) {
             }
         }
 
-        val meshes = mutableListOf<MeshData>()
-        for (builder in builders.values) {
-            if (builder.idx.isEmpty()) continue
-            meshes.add(toMesh(builder))
+        val meshes = ArrayList<MeshData>(builders.size)
+        for (typeBuilders in builders.values) {
+            for (builder in typeBuilders.values) {
+                if (builder.idxCount == 0) continue
+                meshes.add(toMesh(builder))
+            }
         }
         return meshes
     }
 
     private fun toMesh(builder: MeshBuilder): MeshData {
-        val vArr = builder.verts.toFloatArray()
-        val iArr = builder.idx.toShortArray()
-        val vBuf = ByteBuffer.allocateDirect(vArr.size * 4)
+        val vFloats = builder.vertCount * FLOATS_PER_VERTEX
+        val vBuf = ByteBuffer.allocateDirect(vFloats * 4)
             .order(ByteOrder.nativeOrder()).asFloatBuffer()
-        vBuf.put(vArr).position(0)
-        val iBuf = ByteBuffer.allocateDirect(iArr.size * 2)
+        vBuf.put(builder.verts, 0, vFloats).position(0)
+        val iCount = builder.idxCount
+        val iBuf = ByteBuffer.allocateDirect(iCount * 2)
             .order(ByteOrder.nativeOrder()).asShortBuffer()
-        iBuf.put(iArr).position(0)
+        iBuf.put(builder.idx, 0, iCount).position(0)
         return MeshData(builder.type, builder.texName, vBuf, iBuf,
-            vArr.size / FLOATS_PER_VERTEX, iArr.size)
+            builder.vertCount, iCount)
     }
 
-    private fun shouldRender(neighbor: BlockPosition, type: BlockType): Boolean {
-        val nt = world.getBlock(neighbor)
+    private fun shouldRender(x: Int, y: Int, z: Int, type: BlockType): Boolean {
+        val nt = world.getBlock(x, y, z)
         if (nt == BlockType.AIR) return true
         if (nt == BlockType.WATER) return type != BlockType.WATER
         if (nt == BlockType.GLASS) return type != BlockType.GLASS

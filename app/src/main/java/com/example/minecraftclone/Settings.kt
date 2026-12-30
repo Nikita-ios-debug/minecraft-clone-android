@@ -28,6 +28,14 @@ object Settings {
         prefs(context).edit().putFloat("sens", value.coerceIn(0.3f, 3f)).apply()
     }
 
+    // Move stick sensitivity: 0.5 (slow) .. 2.0 (fast), 1.0 is the normal speed.
+    fun moveSensitivity(context: Context): Float =
+        prefs(context).getFloat("move_sens", 1f).coerceIn(0.5f, 2f)
+
+    fun setMoveSensitivity(context: Context, value: Float) {
+        prefs(context).edit().putFloat("move_sens", value.coerceIn(0.5f, 2f)).apply()
+    }
+
     fun sound(context: Context): Boolean = prefs(context).getBoolean("sound", true)
 
     fun setSound(context: Context, on: Boolean) {
@@ -172,10 +180,22 @@ object Settings {
         prefs(context).edit().putString("world_id", id).apply()
     }
 
-    // Back to the first start values. The world choice stays.
+    // Player name: asked once on the first start, kept on the phone.
+    fun playerName(context: Context): String =
+        prefs(context).getString("player_name", "")?.trim().orEmpty()
+
+    fun hasPlayerName(context: Context): Boolean = playerName(context).isNotEmpty()
+
+    fun setPlayerName(context: Context, name: String) {
+        prefs(context).edit().putString("player_name", name.trim()).apply()
+    }
+
+    // Back to the first start values. The world choice and the name stay.
     fun reset(context: Context) {
         val world = worldId(context)
+        val name = playerName(context)
         prefs(context).edit().clear().apply()
         if (world.isNotEmpty()) setWorldId(context, world)
+        if (name.isNotEmpty()) setPlayerName(context, name)
     }
 }

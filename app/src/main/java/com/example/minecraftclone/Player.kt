@@ -9,6 +9,8 @@ class Player(var x: Float = 0f, var y: Float = 20f, var z: Float = 0f) {
     var yaw = 0f; var pitch = 0f
     var isGrounded = false
     var inWater = false
+    // Multiplier of the walk and run speed from the move stick setting.
+    var moveScale = 1f
 
     fun spawn(px: Float, py: Float, pz: Float) {
         x = px; y = py; z = pz
@@ -40,7 +42,7 @@ class Player(var x: Float = 0f, var y: Float = 20f, var z: Float = 0f) {
         if (dirX < 0f) { mvX -= rgtX; mvZ -= rgtZ }
         val len = sqrt(mvX * mvX + mvZ * mvZ)
         if (len > 0f) { mvX /= len; mvZ /= len }
-        val targetVX = mvX * speed; val targetVZ = mvZ * speed
+        val targetVX = mvX * speed * moveScale; val targetVZ = mvZ * speed * moveScale
         // Less control in the air, so a jump keeps its direction.
         val accel = if (isGrounded || inWater) GROUND_ACCEL else AIR_ACCEL
         vx += (targetVX - vx) * accel

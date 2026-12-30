@@ -7,6 +7,11 @@
     <string name="menu_settings">⚙  Настройки</string>
     <string name="menu_about">ℹ  Об игре</string>
     <string name="menu_quit">✕  Выход</string>
-    <string name="menu_version">Версия 11.7</string>
+    <string name="menu_version">Версия 12.0</string>
     <string name="menu_credits">© Nikita-ios-debug</string>
+    <string name="player_label">Игрок</string>
+    <string name="player_title">Как тебя зовут?</string>
+    <string name="player_hint">Твой ник</string>
+    <string name="player_default">Игрок</string>
+    <string name="player_save">Сохранить</string>
 </resources>

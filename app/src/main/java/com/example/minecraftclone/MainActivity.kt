@@ -427,6 +427,7 @@ class MainActivity : Activity() {
             }
         )
         engine.sensitivity = Settings.sensitivity(this)
+        engine.moveSensitivity = Settings.moveSensitivity(this)
         engine.setQuality(Settings.quality(this))
         engine.applyFov(Settings.fov(this))
         engine.invertY = Settings.invertY(this)

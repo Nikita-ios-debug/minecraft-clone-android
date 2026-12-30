@@ -63,7 +63,7 @@ class World {
     fun setBlock(type: BlockType, pos: BlockPosition, markModified: Boolean = true) {
         val index = chunkIndex(pos.x, pos.z)
         // Writing the same block again changes nothing: skip the work and the edit.
-        if (getBlock(pos) == type) return
+        if ((chunks[index]?.get(pos) ?: BlockType.AIR) == type) return
         val owner = generationOwner
         if (owner != null && owner != index) crossChunkWrites.add(index)
         if (type == BlockType.AIR) {
@@ -125,4 +125,11 @@ class World {
         val chunk = chunks[chunkIndex(key)] ?: return emptyList()
         return chunk.entries.map { it.key to it.value }
     }
+
+    // Live view of the chunk blocks: no list and no Pair objects on every rebuild.
+    fun chunkEntries(key: ChunkKey): Set<Map.Entry<BlockPosition, BlockType>>? =
+        chunks[chunkIndex(key)]?.entries
+
+    fun isChunkGenerated(key: ChunkKey): Boolean =
+        chunks[chunkIndex(key)]?.isNotEmpty() == true
 }

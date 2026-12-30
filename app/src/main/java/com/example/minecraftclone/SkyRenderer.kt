@@ -43,6 +43,13 @@ class SkyRenderer(private val context: Context) {
 
     private val builder = MeshBuilder()
     private val sunData = FloatArray(6 * 8)
+    // One direct buffer and one set of corners for every sun layer:
+    // no new objects every frame.
+    private val sunBuffer = ByteBuffer.allocateDirect(sunData.size * 4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val sunCornerX = floatArrayOf(-1f, 1f, 1f, -1f)
+    private val sunCornerY = floatArrayOf(-1f, -1f, 1f, 1f)
+    private val sunOrder = intArrayOf(0, 1, 2, 0, 2, 3)
 
     // One layer of the sun: scale of the disc half size, r, g, b, alpha,
     // inner radius and falloff power. Each quality level adds a softer layer.
@@ -50,6 +57,10 @@ class SkyRenderer(private val context: Context) {
     private val sunGlow = floatArrayOf(2.2f, 1.00f, 0.88f, 0.60f, 0.42f, 0.0f, 2.0f)
     private val sunHalo = floatArrayOf(4.4f, 1.00f, 0.80f, 0.50f, 0.20f, 0.0f, 3.0f)
     private val sunWide = floatArrayOf(8.0f, 1.00f, 0.78f, 0.45f, 0.10f, 0.0f, 4.0f)
+    private val layersLow = arrayOf(sunDisc)
+    private val layersMedium = arrayOf(sunGlow, sunDisc)
+    private val layersHigh = arrayOf(sunHalo, sunGlow, sunDisc)
+    private val layersUltra = arrayOf(sunWide, sunHalo, sunGlow, sunDisc)
 
     fun onSurfaceCreated() {
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
@@ -146,10 +157,10 @@ class SkyRenderer(private val context: Context) {
         val unit = dist * 0.045f
 
         val layers = when (quality) {
-            0 -> arrayOf(sunDisc)
-            1 -> arrayOf(sunGlow, sunDisc)
-            2 -> arrayOf(sunHalo, sunGlow, sunDisc)
-            else -> arrayOf(sunWide, sunHalo, sunGlow, sunDisc)
+            0 -> layersLow
+            1 -> layersMedium
+            2 -> layersHigh
+            else -> layersUltra
         }
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
@@ -164,13 +175,13 @@ class SkyRenderer(private val context: Context) {
             val scale = layer[0]
             val half = unit * scale
             // Corner offsets: (-right -up), (+right -up), (+right +up), (-right +up).
-            val cxs = floatArrayOf(-1f, 1f, 1f, -1f)
-            val cys = floatArrayOf(-1f, -1f, 1f, 1f)
-            val order = intArrayOf(0, 1, 2, 0, 2, 3)
-            for ((k, corner) in order.withIndex()) {
-                val dx = rx * cxs[corner] * half + ux * cys[corner] * half
-                val dy = uy * cys[corner] * half
-                val dz = rz * cxs[corner] * half + uz * cys[corner] * half
+            for (k in 0 until 6) {
+                val corner = sunOrder[k]
+                val cxr = sunCornerX[corner]
+                val cyr = sunCornerY[corner]
+                val dx = rx * cxr * half + ux * cyr * half
+                val dy = uy * cyr * half
+                val dz = rz * cxr * half + uz * cyr * half
                 val o = k * 8
                 sunData[o] = cx + dx
                 sunData[o + 1] = cy + dy
@@ -178,13 +189,11 @@ class SkyRenderer(private val context: Context) {
                 sunData[o + 3] = 0f
                 sunData[o + 4] = 1f
                 sunData[o + 5] = 0f
-                sunData[o + 6] = (cxs[corner] + 1f) * 0.5f
-                sunData[o + 7] = (cys[corner] + 1f) * 0.5f
+                sunData[o + 6] = (cxr + 1f) * 0.5f
+                sunData[o + 7] = (cyr + 1f) * 0.5f
             }
-            val buf = ByteBuffer.allocateDirect(sunData.size * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer()
-            buf.put(sunData).position(0)
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, sunData.size * 4, buf,
+            sunBuffer.put(sunData).position(0)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, sunData.size * 4, sunBuffer,
                 GLES30.GL_DYNAMIC_DRAW)
             GLES30.glUniform4f(uColor, layer[1], layer[2], layer[3], layer[4])
             GLES30.glUniform4f(uRadial, layer[5], layer[6], 1f, 0f)

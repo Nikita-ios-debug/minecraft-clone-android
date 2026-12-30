@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -24,6 +25,7 @@ class MainMenuActivity : Activity() {
 
     private lateinit var playButton: Button
     private lateinit var worldButton: Button
+    private lateinit var playerNameView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +92,15 @@ class MainMenuActivity : Activity() {
             setPadding(0, dp(2f), 0, dp(if (wide) 8f else 18f))
         }
         header.addView(subtitle)
+
+        playerNameView = TextView(this).apply {
+            setTextColor(Palette.ACCENT)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
+            setPadding(0, 0, 0, dp(if (wide) 10f else 18f))
+        }
+        header.addView(playerNameView)
 
         val card = card(24f)
 
@@ -171,6 +182,38 @@ class MainMenuActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         updatePlayButton()
+        updatePlayerName()
+        if (!Settings.hasPlayerName(this)) askPlayerName()
+    }
+
+    // One-time question on the first start: the nickname stays on the phone.
+    private fun askPlayerName() {
+        val input = EditText(this).apply {
+            hint = getString(R.string.player_hint)
+            inputType = InputType.TYPE_CLASS_TEXT
+            filters = arrayOf(InputFilter.LengthFilter(16))
+            setSingleLine()
+            setTextColor(Palette.TEXT)
+            setHintTextColor(Palette.TEXT_DIM)
+        }
+        val box = FrameLayout(this).apply { setPadding(dp(16f), dp(4f), dp(16f), 0) }
+        box.addView(input, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        dialogBuilder()
+            .setTitle(getString(R.string.player_title))
+            .setView(box)
+            .setCancelable(false)
+            .setPositiveButton(getString(R.string.player_save)) { _, _ ->
+                val name = input.text.toString().trim().ifBlank { getString(R.string.player_default) }
+                Settings.setPlayerName(this, name)
+                updatePlayerName()
+            }
+            .show()
+    }
+
+    private fun updatePlayerName() {
+        playerNameView.text =
+            "${getString(R.string.player_label)}: ${Settings.playerName(this)}"
     }
 
     // Width of the button card: one column in portrait, half of the screen in landscape.
@@ -408,6 +451,7 @@ class MainMenuActivity : Activity() {
         super.onResume()
         // The player can pick another world in the list: keep the play button right.
         updatePlayButton()
+        updatePlayerName()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

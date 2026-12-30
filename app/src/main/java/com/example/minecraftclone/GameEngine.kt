@@ -55,6 +55,10 @@ class GameEngine(
     @Volatile
     var sensitivity = 1f
 
+    // Move speed multiplier of the left stick, from the settings.
+    @Volatile
+    var moveSensitivity = 1f
+
     // Field of view in degrees, from the settings.
     @Volatile
     var fov = 75f
@@ -196,6 +200,8 @@ class GameEngine(
     private var uUnderwater = 0
     private var uTime = 0
     private var uWater = 0
+    // Last water flag sent to the shader: no repeat uniform calls per mesh.
+    private var lastWaterUniform = -1f
     private var uCrack = 0
     private var uColor = 0
 
@@ -376,6 +382,7 @@ class GameEngine(
             }
         }
         sensitivity = Settings.sensitivity(context)
+        moveSensitivity = Settings.moveSensitivity(context)
         fov = Settings.fov(context)
         invertY = Settings.invertY(context)
         showHud = Settings.showHud(context)
@@ -470,7 +477,7 @@ class GameEngine(
             Math.floorDiv(floorInt(player.x), world.chunkSize),
             Math.floorDiv(floorInt(player.z), world.chunkSize)
         )
-        if (world.blocksInChunk(spawnChunk).isEmpty()) generateChunk(spawnChunk)
+        if (!world.isChunkGenerated(spawnChunk)) generateChunk(spawnChunk)
 
         // Ground level at the start point, for errors.log. A saved spot inside
         // the ground is lifted at once instead of a blue screen.
@@ -675,6 +682,7 @@ class GameEngine(
             GLES30.glUniform1f(uCrack, 0f)
             GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
             GLES30.glUniform1f(uWater, 0f)
+            lastWaterUniform = 0f
             Matrix.setIdentityM(modelMatrix, 0)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
 
@@ -758,6 +766,7 @@ class GameEngine(
             GLES30.glUniform1f(uCrack, 0f)
             GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
             GLES30.glUniform1f(uWater, 0f)
+            lastWaterUniform = 0f
             Matrix.setIdentityM(modelMatrix, 0)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
 
@@ -841,7 +850,11 @@ class GameEngine(
     private fun drawMesh(mesh: ChunkRenderer.MeshData) {
         if (!mesh.uploaded) mesh.uploadToGL()
         drawnTriangles += mesh.indexCount / 3
-        GLES30.glUniform1f(uWater, if (mesh.type == BlockType.WATER) 1f else 0f)
+        val water = if (mesh.type == BlockType.WATER) 1f else 0f
+        if (water != lastWaterUniform) {
+            GLES30.glUniform1f(uWater, water)
+            lastWaterUniform = water
+        }
         mesh.draw(attribPos, attribNorm, attribUV)
     }
 
@@ -939,6 +952,7 @@ class GameEngine(
         wasInWater = nowInWater
         player.inWater = nowInWater
         val running = runMode || joystick.magnitude > 0.9f
+        player.moveScale = moveSensitivity
         player.move(jx, jz, running)
 
         lookJoystick?.let { lj ->
@@ -995,7 +1009,7 @@ class GameEngine(
         // One chunk per frame: generate it (if new) and build its mesh.
         if (buildQueue.isNotEmpty()) {
             val key = buildQueue.removeFirst()
-            if (world.blocksInChunk(key).isEmpty()) generateChunk(key)
+            if (!world.isChunkGenerated(key)) generateChunk(key)
             releaseMeshes(key)
             loadedChunks[key] = chunkRenderer.buildChunkMeshes(key)
             refreshDrawOrder()
@@ -1538,7 +1552,7 @@ class GameEngine(
 
     // Generate and build one chunk at once. Used for the spawn and the home button.
     private fun ensureChunk(key: ChunkKey) {
-        if (world.blocksInChunk(key).isEmpty()) generateChunk(key)
+        if (!world.isChunkGenerated(key)) generateChunk(key)
         if (loadedChunks[key] == null) {
             releaseMeshes(key)
             loadedChunks[key] = chunkRenderer.buildChunkMeshes(key)

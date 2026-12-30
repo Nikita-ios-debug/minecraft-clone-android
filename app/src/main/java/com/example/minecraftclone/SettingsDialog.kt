@@ -67,6 +67,12 @@ object SettingsDialog {
             Settings.setSensitivity(context, 0.3f + it / 270f * 2.7f)
             sensitivityText(it)
         }
+        val moveSensBar = slider(context, panel, "Чувствительность стика движения", 150,
+            ((Settings.moveSensitivity(context) - 0.5f) * 100f).toInt().coerceIn(0, 150),
+            "%.1f×".format(Settings.moveSensitivity(context))) {
+            Settings.setMoveSensitivity(context, 0.5f + it / 100f)
+            "%.1f×".format(0.5f + it / 100f)
+        }
         panel.addView(checkBox(context, "Инвертировать обзор по вертикали", Settings.invertY(context)) {
             Settings.setInvertY(context, it)
         }, checkParams())
@@ -133,6 +139,7 @@ object SettingsDialog {
             frameRate = Settings.frameRate(context)
             frameRateButton.text = frameRateText(frameRate)
             sensBar.progress = ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
+            moveSensBar.progress = ((Settings.moveSensitivity(context) - 0.5f) * 100f).toInt()
             fovBar.progress = (Settings.fov(context) - 60f).toInt()
             volumeBar.progress = (Settings.volume(context) * 100f).toInt()
             musicBar.progress = (Settings.musicVolume(context) * 100f).toInt()
