@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var craftBtn: Button
     private lateinit var toolBtn: Button
     private lateinit var furnaceBtn: Button
+    private lateinit var allBlocksBtn: Button
     private lateinit var pauseBtn: Button
     private var runActive = false
     private var worldName = ""
@@ -131,6 +132,7 @@ class MainActivity : Activity() {
         craftBtn = makeButton("🔨", "Крафт") { openCraft() }
         toolBtn = makeButton("🛠", "Инструменты") { openTools() }
         furnaceBtn = makeButton("🔥", "Печь") { openFurnace() }
+        allBlocksBtn = makeButton("🎒", "Все блоки") { openAllBlocks() }
         pauseBtn = makeButton("☰", "Пауза") { showPause() }
 
         root.addView(jumpBtn)
@@ -141,6 +143,7 @@ class MainActivity : Activity() {
         root.addView(craftBtn)
         root.addView(toolBtn)
         root.addView(furnaceBtn)
+        root.addView(allBlocksBtn)
         root.addView(pauseBtn)
 
         val crosshair = TextView(this).apply {
@@ -387,6 +390,15 @@ class MainActivity : Activity() {
         )
     }
 
+    // Every block of the game in one panel. The picked block goes into the
+    // selected slot of the bottom row, so the row stays one line long.
+    private fun openAllBlocks() {
+        BlockPickerDialog.show(this, inventory.blockTypes, inventory.selectedType) { type ->
+            inventory.putInSelectedSlot(type)
+            toast(type.displayName)
+        }
+    }
+
     // Only an aimed furnace opens: the block itself is the work place.
     private fun openFurnace() {
         if (engine.targetBlockType != BlockType.FURNACE) {
@@ -535,6 +547,9 @@ class MainActivity : Activity() {
         }
         homeBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
             setMargins(0, topEdge, rightEdge + topSize + gap, 0)
+        }
+        allBlocksBtn.layoutParams = FrameLayout.LayoutParams(topSize, topSize, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, topEdge, rightEdge + (topSize + gap) * 2, 0)
         }
 
         hud.post { hud.invalidate() }

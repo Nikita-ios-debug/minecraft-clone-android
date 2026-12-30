@@ -71,6 +71,14 @@ object TexturePack {
     // The inventory shows the side face: it says what the block is.
     fun icon(type: BlockType): String = name(type, 0)
 
+    // Picture size of the block texture for a quality level.
+    // Low and medium keep the 16 x 16 pixel art. High gives 512 x 512, ultra 1024 x 1024.
+    fun sizeFor(quality: Int): Int = when {
+        quality >= 3 -> 1024
+        quality == 2 -> 512
+        else -> SIZE
+    }
+
     private val bitmaps = HashMap<String, Bitmap>()
     private val bytes = HashMap<String, ByteArray>()
 
@@ -81,23 +89,83 @@ object TexturePack {
         return bmp
     }
 
-    // RGBA bytes, top row first, ready for glTexImage2D.
-    fun rgba(context: Context, name: String): ByteArray? {
-        bytes[name]?.let { return it }
+    // RGBA bytes, top row first, ready for glTexImage2D. Size is 16, 512 or 1024.
+    fun rgba(context: Context, name: String, size: Int = SIZE): ByteArray? {
+        val key = "$name@$size"
+        synchronized(bytes) { bytes[key]?.let { return it } }
         val bmp = bitmap(context, name) ?: return null
         val pixels = IntArray(SIZE * SIZE)
         bmp.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
         bleed(pixels)
-        val out = ByteArray(SIZE * SIZE * 4)
-        for (i in pixels.indices) {
-            val p = pixels[i]
-            out[i * 4] = (p shr 16 and 0xFF).toByte()
-            out[i * 4 + 1] = (p shr 8 and 0xFF).toByte()
-            out[i * 4 + 2] = (p and 0xFF).toByte()
-            out[i * 4 + 3] = (p ushr 24 and 0xFF).toByte()
+        val out = if (size == SIZE) {
+            ByteArray(SIZE * SIZE * 4).also { arr ->
+                for (i in pixels.indices) {
+                    val p = pixels[i]
+                    arr[i * 4] = (p shr 16 and 0xFF).toByte()
+                    arr[i * 4 + 1] = (p shr 8 and 0xFF).toByte()
+                    arr[i * 4 + 2] = (p and 0xFF).toByte()
+                    arr[i * 4 + 3] = (p ushr 24 and 0xFF).toByte()
+                }
+            }
+        } else {
+            detail(pixels, size, name.hashCode())
         }
-        bytes[name] = out
+        synchronized(bytes) { bytes[key] = out }
         return out
+    }
+
+    // A 16 x 16 RGBA picture (the fallback from BlockType) scaled to the wanted size.
+    fun upscale(src: ByteArray, size: Int): ByteArray {
+        if (size == SIZE || src.size != SIZE * SIZE * 4) return src
+        val pixels = IntArray(SIZE * SIZE)
+        for (i in pixels.indices) {
+            val r = src[i * 4].toInt() and 0xFF
+            val g = src[i * 4 + 1].toInt() and 0xFF
+            val b = src[i * 4 + 2].toInt() and 0xFF
+            val a = src[i * 4 + 3].toInt() and 0xFF
+            pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        return detail(pixels, size, 12345)
+    }
+
+    // Fine picture for high and ultra: every pixel of the 16 x 16 art grows into a
+    // block of small pixels. The colour stays, and a soft grain adds fine detail
+    // that the 16 x 16 picture cannot show. Empty pixels stay empty.
+    private fun detail(pixels: IntArray, size: Int, seed: Int): ByteArray {
+        val out = ByteArray(size * size * 4)
+        val shift = when {
+            size >= 1024 -> 6
+            size >= 512 -> 5
+            else -> 0
+        }
+        for (y in 0 until size) {
+            val sy = (y shr shift).coerceAtMost(SIZE - 1)
+            for (x in 0 until size) {
+                val p = pixels[sy * SIZE + (x shr shift).coerceAtMost(SIZE - 1)]
+                val a = p ushr 24 and 0xFF
+                if (a == 0) continue
+                val o = (y * size + x) * 4
+                // Two grain sizes: one per fine pixel, one per 4 x 4 group.
+                val fine = grain(x, y, seed)
+                val coarse = grain(x shr 2, y shr 2, seed * 31 + 7)
+                val n = 1f + fine * 0.11f + coarse * 0.06f
+                out[o] = ((p shr 16 and 0xFF) * n).toInt().coerceIn(0, 255).toByte()
+                out[o + 1] = ((p shr 8 and 0xFF) * n).toInt().coerceIn(0, 255).toByte()
+                out[o + 2] = ((p and 0xFF) * n).toInt().coerceIn(0, 255).toByte()
+                out[o + 3] = a.toByte()
+            }
+        }
+        // Keep the shift in use: the picture size must match the block size.
+        if (shift == 0) return out
+        return out
+    }
+
+    // Stable value in -1 .. 1 for one pixel position.
+    private fun grain(x: Int, y: Int, seed: Int): Float {
+        var h = x * 374761393 + y * 668265263 + seed * 97531
+        h = (h xor (h ushr 13)) * 1274126177
+        h = h xor (h ushr 16)
+        return ((h and 0xFF) - 127.5f) / 127.5f
     }
 
     // Empty pixels (holes in leaves) have black colour after the PNG decode.

@@ -17,22 +17,48 @@ class ChunkRenderer(private val world: World, private val context: Context) {
         // One GL texture per picture for the whole game, not one per chunk mesh.
         private val textures = HashMap<String, Int>()
 
+        // Picture size of the block textures: 16, 512 (high) or 1024 (ultra).
+        @Volatile
+        var textureSize = TexturePack.SIZE
+            private set
+
+        // The quality level changed: drop the old textures, the next draw loads new ones.
+        fun setTextureQuality(quality: Int) {
+            val size = TexturePack.sizeFor(quality)
+            if (size == textureSize) return
+            synchronized(textures) {
+                textureSize = size
+                for (id in textures.values) {
+                    if (id != 0) try { GLES30.glDeleteTextures(1, intArrayOf(id), 0) } catch (_: Exception) {}
+                }
+                textures.clear()
+            }
+        }
+
         // Call after a new GL context: the old texture ids are gone.
         fun clearTextureCache() {
-            textures.clear()
+            synchronized(textures) {
+                for (id in textures.values) {
+                    if (id != 0) try { GLES30.glDeleteTextures(1, intArrayOf(id), 0) } catch (_: Exception) {}
+                }
+                textures.clear()
+            }
         }
     }
 
     private fun textureFor(name: String, fallback: BlockType): Int {
-        textures[name]?.let { if (it != 0) return it }
-        val tex = uploadTexture(name, fallback)
-        textures[name] = tex
+        val size = textureSize
+        val key = "$size|$name"
+        synchronized(textures) { textures[key]?.let { if (it != 0) return it } }
+        val tex = uploadTexture(name, fallback, size)
+        synchronized(textures) { textures[key] = tex }
         return tex
     }
 
-    private fun uploadTexture(name: String, fallback: BlockType): Int {
+    private fun uploadTexture(name: String, fallback: BlockType, size: Int): Int {
         // The PNG file wins. BlockType draws a picture only when the file is missing.
-        val bytes = TexturePack.rgba(context, name) ?: fallback.generateTextureBytes()
+        val bytes = TexturePack.rgba(context, name, size)
+            ?: TexturePack.upscale(fallback.generateTextureBytes(), size)
         val tex = IntArray(1)
         GLES30.glGenTextures(1, tex, 0)
         if (tex[0] == 0) return 0
@@ -44,7 +70,7 @@ class ChunkRenderer(private val world: World, private val context: Context) {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA,
-            TexturePack.SIZE, TexturePack.SIZE, 0,
+            size, size, 0,
             GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(bytes))
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
         return tex[0]

@@ -183,6 +183,9 @@ class GameEngine(
     // One renderer object for the whole game: it holds no per-chunk state.
     private lateinit var chunkRenderer: ChunkRenderer
 
+    // Sun and clouds. The better the quality, the finer they look.
+    private val skyRenderer = SkyRenderer(context)
+
     // Far to near order of the loaded chunks, for the transparent draw pass.
     private var drawOrder: List<ChunkKey> = emptyList()
 
@@ -328,6 +331,8 @@ class GameEngine(
         }
         // The phone memory is the real limit: never plan more chunks than it holds.
         renderDistance = renderDistance.coerceAtMost(chunkBudget())
+        // High and ultra use bigger block pictures (512 and 1024 pixels).
+        ChunkRenderer.setTextureQuality(qualityLevel)
         updateProjection()
         // A new distance takes effect at once: old far chunks are dropped.
         if (changed && ready) {
@@ -548,6 +553,7 @@ class GameEngine(
 
             createPrograms()
             createTestTriangle()
+            skyRenderer.onSurfaceCreated()
 
             // New or restored GL context: old buffers and textures are gone.
             ChunkRenderer.clearTextureCache()
@@ -731,6 +737,13 @@ class GameEngine(
 
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+
+            // Sun and clouds sit behind the world: the sky pass goes first, then
+            // the world program comes back with all its uniforms still in place.
+            val farPlane = (renderDistance * 16 + 40).coerceIn(80, 260).toFloat()
+            skyRenderer.draw(mvpMatrix, eyeBuf, fwdBuf, sunDirBuf, day, rain,
+                qualityLevel, farPlane, ((now - startTime) % 100000).toFloat() / 1000f)
+            GLES30.glUseProgram(program)
 
             // Opaque faces first: they write depth and must not hide behind water.
             GLES30.glEnable(GLES30.GL_CULL_FACE)

@@ -10,6 +10,8 @@ import android.view.MotionEvent
 import android.view.View
 
 class InventoryView(context: Context) : View(context) {
+    // Every block of the game. The all-blocks panel shows this whole list,
+    // and the save file stores the picked block by its name.
     val blockTypes = listOf(
         BlockType.GRASS, BlockType.DIRT, BlockType.STONE, BlockType.COBBLESTONE,
         BlockType.WOOD, BlockType.PLANKS, BlockType.LEAVES, BlockType.SAND,
@@ -34,17 +36,34 @@ class InventoryView(context: Context) : View(context) {
     // Called when the player picks another block.
     var onSelect: ((BlockType) -> Unit)? = null
 
-    var selectedIndex = 0
+    // The bottom row has one slot per block. A slot keeps the index of its block
+    // in blockTypes. Choosing a block in the all-blocks panel puts it into the
+    // selected slot.
+    private val slotCount = 9
+    private val slotIndexes = IntArray(slotCount) { it }
+
+    private var selectedSlot = 0
+
+    // Index of the selected block in blockTypes.
+    var selectedIndex: Int
+        get() = slotIndexes[selectedSlot]
         set(value) {
-            field = value.coerceIn(0, blockTypes.size - 1)
+            val v = value.coerceIn(0, blockTypes.size - 1)
+            val at = slotIndexes.indexOf(v)
+            if (at >= 0) selectedSlot = at else slotIndexes[selectedSlot] = v
             invalidate()
         }
 
     val selectedType: BlockType get() = blockTypes[selectedIndex]
 
-    // The panel grows with the block list, so a new block needs no layout change.
-    private val cols = 9
-    private val rows: Int get() = (blockTypes.size + cols - 1) / cols
+    // Put a block from the all-blocks panel into the selected slot.
+    fun putInSelectedSlot(type: BlockType) {
+        val index = blockTypes.indexOf(type)
+        if (index < 0) return
+        slotIndexes[selectedSlot] = index
+        invalidate()
+    }
+
     private val density = resources.displayMetrics.density
     private val padding = 4f * density
     private val outer = 6f * density
@@ -83,8 +102,8 @@ class InventoryView(context: Context) : View(context) {
     private val countRect = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val desireW = (cols * (baseCell + padding) + padding + outer * 2).toInt()
-        val desireH = (rows * (baseCell + padding) + padding + outer * 2).toInt()
+        val desireW = (slotCount * (baseCell + padding) + padding + outer * 2).toInt()
+        val desireH = (baseCell + padding + outer * 2).toInt()
         setMeasuredDimension(
             View.resolveSize(desireW, widthMeasureSpec),
             View.resolveSize(desireH, heightMeasureSpec)
@@ -93,7 +112,7 @@ class InventoryView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        cellSize = ((w - padding * (cols + 1) - outer * 2) / cols).coerceAtLeast(1f)
+        cellSize = ((w - padding * (slotCount + 1) - outer * 2) / slotCount).coerceAtLeast(1f)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -102,13 +121,13 @@ class InventoryView(context: Context) : View(context) {
         canvas.drawRoundRect(rect, radius, radius, bgPaint)
         canvas.drawRoundRect(rect, radius, radius, bgStroke)
 
-        for ((i, type) in blockTypes.withIndex()) {
-            val col = i % cols
-            val row = i / cols
-            val x = outer + padding + col * (cellSize + padding)
-            val y = outer + padding + row * (cellSize + padding)
+        for (slot in 0 until slotCount) {
+            val i = slotIndexes[slot]
+            val type = blockTypes[i]
+            val x = outer + padding + slot * (cellSize + padding)
+            val y = outer + padding
             val cell = RectF(x, y, x + cellSize, y + cellSize)
-            val isSelected = i == selectedIndex
+            val isSelected = slot == selectedSlot
             val count = countProvider?.invoke(type) ?: 0
 
             canvas.drawRoundRect(cell, 7f * density, 7f * density,
@@ -163,14 +182,12 @@ class InventoryView(context: Context) : View(context) {
         if (event.action == MotionEvent.ACTION_DOWN) {
             val col = ((event.x - outer - padding) / (cellSize + padding)).toInt()
             val row = ((event.y - outer - padding) / (cellSize + padding)).toInt()
-            if (col in 0 until cols && row in 0 until rows) {
-                val i = row * cols + col
-                if (i in blockTypes.indices) {
-                    selectedIndex = i
-                    onSelect?.invoke(selectedType)
-                    performClick()
-                    return true
-                }
+            if (col in 0 until slotCount && row == 0) {
+                selectedSlot = col
+                invalidate()
+                onSelect?.invoke(selectedType)
+                performClick()
+                return true
             }
         }
         return super.onTouchEvent(event)
