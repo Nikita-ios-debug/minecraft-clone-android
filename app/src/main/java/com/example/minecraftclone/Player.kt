@@ -112,9 +112,9 @@ class Player(var x: Float = 0f, var y: Float = 20f, var z: Float = 0f) {
         const val GROUND_ACCEL = 0.25f
         const val AIR_ACCEL = 0.08f
         const val PITCH_LIMIT = 1.4f
-        const val EYE_HEIGHT = 0.7f
+        const val EYE_HEIGHT = 1.6f
         const val RADIUS = 0.3f
-        const val HEIGHT = 1.7f
+        const val HEIGHT = 1.8f
         const val MAX_FALL = 40f
         const val REACH = 5.5f
     }
