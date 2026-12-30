@@ -64,6 +64,17 @@ class InventoryView(context: Context) : View(context) {
         invalidate()
     }
 
+    // Gamepad shoulder buttons move the pick along the bottom row.
+    fun selectNext() = stepSlot(1)
+
+    fun selectPrevious() = stepSlot(-1)
+
+    private fun stepSlot(step: Int) {
+        selectedSlot = (selectedSlot + step + slotCount) % slotCount
+        invalidate()
+        onSelect?.invoke(selectedType)
+    }
+
     private val density = resources.displayMetrics.density
     private val padding = 4f * density
     private val outer = 6f * density

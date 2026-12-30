@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -38,6 +39,14 @@ class MainActivity : Activity() {
     private lateinit var allBlocksBtn: Button
     private lateinit var pauseBtn: Button
     private var runActive = false
+    private val gamepad = GamepadInput()
+    private var padBreakKey = false
+    private var padBreakSent = false
+    private var padPlaceWas = false
+    private var dpadUp = false
+    private var dpadDown = false
+    private var dpadLeft = false
+    private var dpadRight = false
     private var worldName = ""
     // Shown until the world is ready: the player always sees that the game works.
     private lateinit var loadingView: TextView
@@ -102,6 +111,7 @@ class MainActivity : Activity() {
         engine = GameEngine(this, surfaceView, joystickLeft, inventory, hud,
             world.id, world.seed)
         engine.worldName = world.name
+        engine.gamepad = gamepad
 
         jumpBtn = makeButton("⤒", T.t("Прыжок")) {
             // The sound plays only when the jump really started.
@@ -124,11 +134,7 @@ class MainActivity : Activity() {
             true
         }
         placeBtn = makeButton("🧱", T.t("Поставить блок")) { surfaceView.queueEvent { engine.placeBlock() } }
-        runBtn = makeButton("🏃", T.t("Бег")) {
-            runActive = !runActive
-            engine.setRunMode(runActive)
-            runBtn.alpha = if (runActive) 1f else 0.6f
-        }
+        runBtn = makeButton("🏃", T.t("Бег")) { toggleRun() }
         homeBtn = makeButton("🏠", T.t("На спавн")) { surfaceView.queueEvent { engine.teleportToSpawn() } }
         craftBtn = makeButton("🔨", T.t("Крафт")) { openCraft() }
         toolBtn = makeButton("🛠", T.t("Инструменты")) { openTools() }
@@ -349,6 +355,142 @@ class MainActivity : Activity() {
         if (pauseOverlay.isPaused) hidePause() else showPause()
     }
 
+    private fun toggleRun() {
+        runActive = !runActive
+        engine.setRunMode(runActive)
+        runBtn.alpha = if (runActive) 1f else 0.6f
+    }
+
+    // Gamepad sticks and triggers arrive as generic motion events.
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (GamepadInput.isGamepad(event)) {
+            if (gamepad.onMotion(event)) {
+                if (!pauseOverlay.isPaused) syncGamepadTriggers()
+                return true
+            }
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    // Buttons and the d-pad of a gamepad arrive as key events.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (GamepadInput.isGamepad(event) && handleGamepadKey(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleGamepadKey(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val up = event.action == KeyEvent.ACTION_UP
+        if (!down && !up) return false
+        val code = event.keyCode
+        val first = event.repeatCount == 0
+
+        // On the pause screen only Start works, the rest must not hit the game.
+        if (pauseOverlay.isPaused) {
+            return when (code) {
+                KeyEvent.KEYCODE_BUTTON_START -> {
+                    if (down && first) togglePause()
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X,
+                KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER -> true
+                else -> false
+            }
+        }
+
+        return when (code) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                // In water a held A keeps swimming up.
+                if (down && (first || event.repeatCount % 4 == 0)) {
+                    surfaceView.queueEvent { if (engine.player.jump()) SoundManager.playJump() }
+                }
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_X -> {
+                if (down) padBreakKey = true else if (up) padBreakKey = false
+                updatePadBreak()
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_B -> {
+                if (down && first) surfaceView.queueEvent { engine.placeBlock() }
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_THUMBL -> {
+                if (down && first) toggleRun()
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_L1 -> {
+                if (down && first) {
+                    inventory.selectPrevious()
+                    SoundManager.playClick()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_R1 -> {
+                if (down && first) {
+                    inventory.selectNext()
+                    SoundManager.playClick()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_START -> {
+                if (down && first) togglePause()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                dpadUp = down
+                pushDpad()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                dpadDown = down
+                pushDpad()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                dpadLeft = down
+                pushDpad()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                dpadRight = down
+                pushDpad()
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun pushDpad() {
+        val x = (if (dpadRight) 1f else 0f) - (if (dpadLeft) 1f else 0f)
+        val y = (if (dpadDown) 1f else 0f) - (if (dpadUp) 1f else 0f)
+        gamepad.setKeyDpad(x, y)
+    }
+
+    private fun resetDpad() {
+        dpadUp = false; dpadDown = false; dpadLeft = false; dpadRight = false
+        gamepad.setKeyDpad(0f, 0f)
+    }
+
+    // LT or X breaks, RT or B places.
+    private fun syncGamepadTriggers() {
+        updatePadBreak()
+        val place = gamepad.triggerPlace
+        if (place && !padPlaceWas) surfaceView.queueEvent { engine.placeBlock() }
+        padPlaceWas = place
+    }
+
+    private fun updatePadBreak() {
+        val want = padBreakKey || gamepad.triggerBreak
+        if (want == padBreakSent) return
+        padBreakSent = want
+        if (want) surfaceView.queueEvent { engine.beginBreak() }
+        else surfaceView.queueEvent { engine.endBreak() }
+    }
+
     private fun showPause() {
         surfaceView.queueEvent { engine.endBreak() }
         // The game stops while the pause screen is open.
@@ -360,6 +502,11 @@ class MainActivity : Activity() {
         // A stick pushed before the pause must not stay pushed.
         joystickLeft.reset()
         joystickRight.reset()
+        padBreakKey = false
+        padBreakSent = false
+        padPlaceWas = false
+        resetDpad()
+        gamepad.reset()
         pauseOverlay.setInfo(engine.pauseInfo())
         pauseOverlay.showPause()
     }
@@ -368,6 +515,11 @@ class MainActivity : Activity() {
         pauseOverlay.hidePause()
         joystickLeft.reset()
         joystickRight.reset()
+        padBreakKey = false
+        padBreakSent = false
+        padPlaceWas = false
+        resetDpad()
+        gamepad.reset()
         engine.setPaused(false)
     }
 
@@ -578,6 +730,12 @@ class MainActivity : Activity() {
         if (::surfaceView.isInitialized) surfaceView.onResume()
         if (::joystickLeft.isInitialized) joystickLeft.reset()
         if (::joystickRight.isInitialized) joystickRight.reset()
+        if (::engine.isInitialized) {
+            padBreakKey = false
+            padBreakSent = false
+            padPlaceWas = false
+            gamepad.reset()
+        }
         applySettings()
     }
 

@@ -6,6 +6,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
+import kotlin.math.abs
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ThreadLocalRandom
@@ -33,6 +34,10 @@ class GameEngine(
 
     @Volatile
     private var lookJoystick: JoystickView? = null
+
+    // Gamepad sticks, set by the activity. Null when no gamepad is used.
+    @Volatile
+    var gamepad: GamepadInput? = null
 
     // Safe to read from the UI thread: the crafting screen shows these numbers.
     var blockCounts: AtomicIntegerArray = AtomicIntegerArray(BlockType.values().size)
@@ -945,22 +950,27 @@ class GameEngine(
         weather.update(dt)
         val wasX = player.x
         val wasZ = player.z
-        val jx = joystick.vector[0]
-        val jz = joystick.vector[1]
+        val pad = gamepad
+        val jx = (joystick.vector[0] + (pad?.moveX ?: 0f)).coerceIn(-1f, 1f)
+        val jz = (joystick.vector[1] + (pad?.moveY ?: 0f)).coerceIn(-1f, 1f)
         val nowInWater = isInWater(player.x, player.y, player.z)
         if (nowInWater && !wasInWater) SoundManager.playSplash()
         wasInWater = nowInWater
         player.inWater = nowInWater
-        val running = runMode || joystick.magnitude > 0.9f
+        val padMag = if (pad != null) GamepadInput.magnitude(pad.moveX, pad.moveY) else 0f
+        val running = runMode || joystick.magnitude > 0.9f || padMag > 0.9f
         player.moveScale = moveSensitivity
         player.move(jx, jz, running)
 
-        lookJoystick?.let { lj ->
-            if (lj.magnitude > 0.05f) {
-                val sens = 0.03f * sensitivity
-                val dy = lj.vector[1] * sens * (if (invertY) -1f else 1f)
-                player.rotate(lj.vector[0] * sens, dy)
-            }
+        val touchLook = lookJoystick
+        if (touchLook != null && touchLook.magnitude > 0.05f) {
+            val sens = 0.03f * sensitivity
+            val dy = touchLook.vector[1] * sens * (if (invertY) -1f else 1f)
+            player.rotate(touchLook.vector[0] * sens, dy)
+        } else if (pad != null && (abs(pad.lookX) > 0.01f || abs(pad.lookY) > 0.01f)) {
+            val sens = 0.03f * sensitivity
+            val dy = pad.lookY * sens * (if (invertY) -1f else 1f)
+            player.rotate(pad.lookX * sens, dy)
         }
 
         applyPhysics(dt)
