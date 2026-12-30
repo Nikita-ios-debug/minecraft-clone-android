@@ -282,6 +282,26 @@ class WorldGenerator(val seed: Int) {
         }
 
         generateStructures(key, world)
+        clearSpawnArea(key, world)
+    }
+
+    // Remove trees, houses and grass around the spawn point at once,
+    // so the player never starts inside blocks.
+    private fun clearSpawnArea(key: ChunkKey, world: World) {
+        val h = surfaceHeight(0, 0)
+        val fromY = maxOf(h, SEA_LEVEL) + 1
+        val toY = fromY + 4
+        val minX = key.x * world.chunkSize
+        val minZ = key.z * world.chunkSize
+        val x0 = maxOf(minX, -2)
+        val x1 = minOf(minX + world.chunkSize - 1, 2)
+        val z0 = maxOf(minZ, -2)
+        val z1 = minOf(minZ + world.chunkSize - 1, 2)
+        if (x0 > x1 || z0 > z1) return
+        for (x in x0..x1) for (z in z0..z1) for (y in fromY..toY) {
+            val p = BlockPosition(x, y, z)
+            if (world.getBlock(p) != BlockType.AIR) world.setBlock(BlockType.AIR, p, false)
+        }
     }
 
     private fun generateStructures(key: ChunkKey, world: World) {
