@@ -255,3 +255,5 @@ FPS {}   {} м	FPS {}   {} m
 🚪  В меню	🚪  To menu
 🛠 Инструменты	🛠 Tools
 🧱 Все блоки	🧱 All blocks
+ИГРОК	PLAYER
+Ник сохранён	Nickname saved

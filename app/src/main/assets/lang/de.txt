@@ -254,3 +254,5 @@ FPS {}   {} м	FPS {}   {} m
 🚪  В меню	🚪  Zum Menü
 🛠 Инструменты	🛠 Werkzeuge
 🧱 Все блоки	🧱 Alle Blöcke
+ИГРОК	SPIELER
+Ник сохранён	Name gespeichert

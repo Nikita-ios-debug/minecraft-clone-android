@@ -153,7 +153,7 @@ class MainMenuActivity : Activity() {
         val settingsButton = panelButton(T.t("⚙  Настройки"), Palette.BLUE, 15f).apply {
             setOnClickListener {
                 SoundManager.playClick()
-                SettingsDialog.show(this@MainMenuActivity)
+                SettingsDialog.show(this@MainMenuActivity) { updatePlayerName() }
             }
         }
         card.addView(pair(worldButton, settingsButton))

@@ -254,3 +254,5 @@ FPS {}   {} м	FPS {}   {} m
 🚪  В меню	🚪  Ao menu
 🛠 Инструменты	🛠 Ferramentas
 🧱 Все блоки	🧱 Todos os blocos
+ИГРОК	JOGADOR
+Ник сохранён	Apelido salvo

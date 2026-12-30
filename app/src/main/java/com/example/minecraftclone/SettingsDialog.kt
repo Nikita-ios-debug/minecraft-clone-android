@@ -2,8 +2,11 @@ package com.example.minecraftclone
 
 import android.app.Activity
 import android.content.Context
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -19,6 +22,28 @@ object SettingsDialog {
             "🌐  " + T.languageName(Settings.language(context)), Palette.BLUE, 15f)
         languageButton.setOnClickListener { showLanguagePicker(context) }
         panel.addView(languageButton, blockParams(context, 10f))
+
+        // Player nickname: the one from the first start, can be changed here.
+        panel.addView(context.sectionLabel(T.t("ИГРОК")))
+        val nameInput = EditText(context).apply {
+            setText(Settings.playerName(context))
+            hint = T.t("Твой ник")
+            inputType = InputType.TYPE_CLASS_TEXT
+            filters = arrayOf(InputFilter.LengthFilter(16))
+            setSingleLine()
+            setTextColor(Palette.TEXT)
+            setHintTextColor(Palette.TEXT_DIM)
+        }
+        panel.addView(nameInput, blockParams(context, 8f))
+        val nameButton = context.panelButton(T.t("Сохранить"), Palette.ACCENT, 15f)
+        nameButton.setOnClickListener {
+            SoundManager.playClick()
+            val name = nameInput.text.toString().trim().ifBlank { T.t("Игрок") }
+            Settings.setPlayerName(context, name)
+            nameInput.setText(name)
+            context.toast(T.t("Ник сохранён"))
+        }
+        panel.addView(nameButton, blockParams(context, 10f))
 
         // Graphics.
         panel.addView(context.sectionLabel(T.t("ГРАФИКА")))

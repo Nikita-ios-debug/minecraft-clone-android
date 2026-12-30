@@ -254,3 +254,5 @@ FPS {}   {} м	FPS {}   {} m
 🚪  В меню	🚪  Au menu
 🛠 Инструменты	🛠 Outils
 🧱 Все блоки	🧱 Tous les blocs
+ИГРОК	JOUEUR
+Ник сохранён	Pseudo enregistré
