@@ -132,6 +132,15 @@ class GamepadInput {
         fun isGamepadDevice(device: InputDevice): Boolean =
             (device.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) != 0
 
+        // Check the devices connected now: true when at least one gamepad is on.
+        fun hasConnectedGamepad(): Boolean {
+            for (id in InputDevice.getDeviceIds()) {
+                val device = InputDevice.getDevice(id) ?: continue
+                if (isGamepadDevice(device)) return true
+            }
+            return false
+        }
+
         // Length of the movement stick, for the sprint threshold.
         fun magnitude(x: Float, y: Float): Float = sqrt(x * x + y * y)
     }

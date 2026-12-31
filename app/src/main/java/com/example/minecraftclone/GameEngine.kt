@@ -72,6 +72,15 @@ class GameEngine(
     @Volatile
     var padLookSensitivity = 1f
 
+    // Mouse look speed, from the settings.
+    @Volatile
+    var mouseSensitivity = 1f
+
+    // Keyboard and mouse input, set by the activity. Null when not used.
+    @Volatile
+    var keyboardMouse: KeyboardMouseInput? = null
+    private val mouseLookBuf = FloatArray(2)
+
     // Field of view in degrees, from the settings.
     @Volatile
     var fov = 75f
@@ -398,6 +407,7 @@ class GameEngine(
         moveSensitivity = Settings.moveSensitivity(context)
         padMoveSensitivity = Settings.padMoveSensitivity(context)
         padLookSensitivity = Settings.padLookSensitivity(context)
+        mouseSensitivity = Settings.mouseSensitivity(context)
         fov = Settings.fov(context)
         invertY = Settings.invertY(context)
         showHud = Settings.showHud(context)
@@ -963,14 +973,18 @@ class GameEngine(
         val pad = gamepad
         val padX = ((pad?.moveX ?: 0f) * padMoveSensitivity).coerceIn(-1f, 1f)
         val padZ = ((pad?.moveY ?: 0f) * padMoveSensitivity).coerceIn(-1f, 1f)
-        val jx = (joystick.vector[0] + padX).coerceIn(-1f, 1f)
-        val jz = (joystick.vector[1] + padZ).coerceIn(-1f, 1f)
+        val kb = keyboardMouse
+        val kbX = kb?.moveX ?: 0f
+        val kbZ = kb?.moveY ?: 0f
+        val jx = (joystick.vector[0] + padX + kbX).coerceIn(-1f, 1f)
+        val jz = (joystick.vector[1] + padZ + kbZ).coerceIn(-1f, 1f)
         val nowInWater = isInWater(player.x, player.y, player.z)
         if (nowInWater && !wasInWater) SoundManager.playSplash()
         wasInWater = nowInWater
         player.inWater = nowInWater
         val padMag = if (pad != null) GamepadInput.magnitude(pad.moveX, pad.moveY) else 0f
-        val running = runMode || joystick.magnitude > 0.9f || padMag > 0.9f
+        val kbRun = kb != null && kb.runHeld && kb.moveY < -0.1f
+        val running = runMode || joystick.magnitude > 0.9f || padMag > 0.9f || kbRun
         player.moveScale = moveSensitivity
         player.move(jx, jz, running)
 
@@ -983,6 +997,15 @@ class GameEngine(
             val sens = 0.03f * padLookSensitivity
             val dy = pad.lookY * sens * (if (invertY) -1f else 1f)
             player.rotate(pad.lookX * sens, dy)
+        }
+        // Mouse look: the movement of the mouse since the last frame.
+        if (kb != null) {
+            kb.consumeLook(mouseLookBuf)
+            if (abs(mouseLookBuf[0]) > 0.001f || abs(mouseLookBuf[1]) > 0.001f) {
+                val sens = 0.0025f * mouseSensitivity
+                val dy = mouseLookBuf[1] * sens * (if (invertY) -1f else 1f)
+                player.rotate(mouseLookBuf[0] * sens, dy)
+            }
         }
 
         applyPhysics(dt)

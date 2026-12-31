@@ -52,6 +52,14 @@ object Settings {
         prefs(context).edit().putFloat("pad_look_sens", value.coerceIn(0.3f, 3f)).apply()
     }
 
+    // Mouse look sensitivity: 0.3 (slow) .. 3.0 (fast).
+    fun mouseSensitivity(context: Context): Float =
+        prefs(context).getFloat("mouse_sens", 1f).coerceIn(0.3f, 3f)
+
+    fun setMouseSensitivity(context: Context, value: Float) {
+        prefs(context).edit().putFloat("mouse_sens", value.coerceIn(0.3f, 3f)).apply()
+    }
+
     fun sound(context: Context): Boolean = prefs(context).getBoolean("sound", true)
 
     fun setSound(context: Context, on: Boolean) {

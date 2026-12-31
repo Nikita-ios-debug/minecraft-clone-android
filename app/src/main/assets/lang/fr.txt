@@ -263,3 +263,19 @@ FPS {}   {} м	FPS {}   {} m
 Чувствительность стика геймпада	Sensibilité du stick de la manette
 Чувствительность обзора геймпада	Sensibilité de la vue de la manette
 🎮 Геймпад подключён	🎮 Manette connectée
+🎮 Геймпад отключён	🎮 Manette déconnectée
+
+ИГРА	JEU
+🖼  Миры ({})	🖼  Mondes ({})
+Создать мир	Créer un monde
+Здесь миров нет... пока!	Aucun monde ici... pour l'instant !
+Создайте мир с нуля кнопкой «Создать мир».	Crée un monde de zéro avec le bouton « Créer un monde ».
+🔄  Сбросить мир	🔄  Réinitialiser le monde
+ЭЛЕМЕНТЫ УПРАВЛЕНИЯ	CONTRÔLES
+👆  Касание	👆  Tactile
+🎮  Геймпад	🎮  Manette
+⌨  Клавиатура и мышь	⌨  Clavier et souris
+Касание	Tactile
+Геймпад	Manette
+Чувствительность мыши	Sensibilité de la souris
+WASD — движение, пробел — прыжок, Shift — бег, мышь — обзор, ЛКМ — сломать, ПКМ — поставить.	WASD — se déplacer, Espace — sauter, Maj — courir, souris — regarder, clic gauche — casser, clic droit — poser.

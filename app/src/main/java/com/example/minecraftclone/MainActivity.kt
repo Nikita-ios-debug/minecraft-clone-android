@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -40,6 +41,10 @@ class MainActivity : Activity() {
     private lateinit var pauseBtn: Button
     private var runActive = false
     private val gamepad = GamepadInput()
+    private val keyboardMouse = KeyboardMouseInput()
+    private var kbBreakSent = false
+    private var kbPlaceWas = false
+    private var pointerCaptured = false
     private var padBreakKey = false
     private var padBreakSent = false
     private var padPlaceWas = false
@@ -47,6 +52,8 @@ class MainActivity : Activity() {
     private var dpadDown = false
     private var dpadLeft = false
     private var dpadRight = false
+    // True when a gamepad is connected now, for the gamepad state check.
+    private var gamepadConnected = false
     private var worldName = ""
     // Shown until the world is ready: the player always sees that the game works.
     private lateinit var loadingView: TextView
@@ -112,6 +119,7 @@ class MainActivity : Activity() {
             world.id, world.seed)
         engine.worldName = world.name
         engine.gamepad = gamepad
+        engine.keyboardMouse = keyboardMouse
 
         jumpBtn = makeButton("⤒", T.t("Прыжок")) {
             // The sound plays only when the jump really started.
@@ -206,6 +214,20 @@ class MainActivity : Activity() {
         }
 
         setContentView(root)
+
+        // Mouse: the pointer is captured in the game, so the view turns all the time.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            surfaceView.isFocusable = true
+            surfaceView.isFocusableInTouchMode = true
+            surfaceView.setOnCapturedPointerListener { _, event ->
+                if (!pauseOverlay.isPaused) {
+                    keyboardMouse.addMouseLook(event)
+                    keyboardMouse.setButtons(event.buttonState)
+                    syncMouseButtons()
+                }
+                true
+            }
+        }
 
         // The cutout and the gesture bar change the free space: lay out again.
         root.setOnApplyWindowInsetsListener { _, insets -> readInsets(insets); insets }
@@ -363,6 +385,11 @@ class MainActivity : Activity() {
 
     // Gamepad sticks and triggers arrive as generic motion events.
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        // A mouse in the game captures the pointer: the cursor hides and the view turns.
+        if (KeyboardMouseInput.isMouse(event)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !pauseOverlay.isPaused) captureMouse()
+            return true
+        }
         if (GamepadInput.isGamepad(event)) {
             if (gamepad.onMotion(event)) {
                 if (!pauseOverlay.isPaused) syncGamepadTriggers()
@@ -375,7 +402,79 @@ class MainActivity : Activity() {
     // Buttons and the d-pad of a gamepad arrive as key events.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (GamepadInput.isGamepad(event) && handleGamepadKey(event)) return true
+        if (KeyboardMouseInput.isKeyboard(event) && handleKeyboardKey(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    // Keyboard: WASD or arrows walk, Space jumps, Shift runs, Tab picks the next block.
+    private fun handleKeyboardKey(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val up = event.action == KeyEvent.ACTION_UP
+        if (!down && !up) return false
+        // On the pause screen the keys must not hit the game.
+        if (pauseOverlay.isPaused) return false
+        val code = event.keyCode
+        val first = event.repeatCount == 0
+        if (keyboardMouse.setKey(code, down)) return true
+        return when (code) {
+            KeyEvent.KEYCODE_SPACE -> {
+                // In water a held Space keeps swimming up.
+                if (down && (first || event.repeatCount % 4 == 0)) {
+                    surfaceView.queueEvent { if (engine.player.jump()) SoundManager.playJump() }
+                }
+                true
+            }
+            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> {
+                keyboardMouse.runHeld = down
+                true
+            }
+            KeyEvent.KEYCODE_TAB -> {
+                if (down && first) {
+                    inventory.selectNext()
+                    SoundManager.playClick()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_ESCAPE -> {
+                if (down && first) togglePause()
+                true
+            }
+            else -> false
+        }
+    }
+
+    // The mouse buttons: the left one breaks, the right one places a block.
+    private fun syncMouseButtons() {
+        val paused = pauseOverlay.isPaused
+        val wantBreak = keyboardMouse.breakHeld && !paused
+        if (wantBreak != kbBreakSent) {
+            kbBreakSent = wantBreak
+            if (wantBreak) surfaceView.queueEvent { engine.beginBreak() }
+            else surfaceView.queueEvent { engine.endBreak() }
+        }
+        val place = keyboardMouse.placeHeld && !paused
+        if (place && !kbPlaceWas) surfaceView.queueEvent { engine.placeBlock() }
+        kbPlaceWas = place
+    }
+
+    private fun captureMouse() {
+        if (pointerCaptured || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            surfaceView.requestFocus()
+            surfaceView.requestPointerCapture()
+            pointerCaptured = true
+        } catch (_: Exception) {
+            pointerCaptured = false
+        }
+    }
+
+    private fun releaseMouse() {
+        if (!pointerCaptured || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            surfaceView.releasePointerCapture()
+        } catch (_: Exception) {
+        }
+        pointerCaptured = false
     }
 
     private fun handleGamepadKey(event: KeyEvent): Boolean {
@@ -475,6 +574,37 @@ class MainActivity : Activity() {
         gamepad.setKeyDpad(0f, 0f)
     }
 
+    // A plugged or unplugged gamepad: clear its buttons and tell the player.
+    private fun resetGamepadState() {
+        val wasBreaking = padBreakKey || padBreakSent
+        padBreakKey = false
+        padBreakSent = false
+        padPlaceWas = false
+        resetDpad()
+        gamepad.reset()
+        if (wasBreaking && ::surfaceView.isInitialized) {
+            surfaceView.queueEvent { if (::engine.isInitialized) engine.endBreak() }
+        }
+    }
+
+    // Check the gamepad connection again and show a message when it changed.
+    private fun checkGamepadConnection() {
+        val connected = GamepadInput.hasConnectedGamepad()
+        if (connected == gamepadConnected) return
+        gamepadConnected = connected
+        resetGamepadState()
+        toast(T.t(if (connected) "🎮 Геймпад подключён" else "🎮 Геймпад отключён"))
+    }
+
+    private val inputManager by lazy {
+        getSystemService(Context.INPUT_SERVICE) as InputManager
+    }
+    private val deviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = checkGamepadConnection()
+        override fun onInputDeviceRemoved(deviceId: Int) = checkGamepadConnection()
+        override fun onInputDeviceChanged(deviceId: Int) = checkGamepadConnection()
+    }
+
     // LT or X breaks, RT or B places.
     private fun syncGamepadTriggers() {
         updatePadBreak()
@@ -493,6 +623,10 @@ class MainActivity : Activity() {
 
     private fun showPause() {
         surfaceView.queueEvent { engine.endBreak() }
+        releaseMouse()
+        keyboardMouse.reset()
+        kbBreakSent = false
+        kbPlaceWas = false
         // The game stops while the pause screen is open.
         engine.setPaused(true)
         // Sprint is a held state: do not keep it after the pause.
@@ -520,7 +654,11 @@ class MainActivity : Activity() {
         padPlaceWas = false
         resetDpad()
         gamepad.reset()
+        keyboardMouse.reset()
+        kbBreakSent = false
+        kbPlaceWas = false
         engine.setPaused(false)
+        if (!pauseOverlay.isPaused) captureMouse()
     }
 
     private fun openCraft() {
@@ -584,6 +722,7 @@ class MainActivity : Activity() {
         engine.moveSensitivity = Settings.moveSensitivity(this)
         engine.padMoveSensitivity = Settings.padMoveSensitivity(this)
         engine.padLookSensitivity = Settings.padLookSensitivity(this)
+        engine.mouseSensitivity = Settings.mouseSensitivity(this)
         engine.setQuality(Settings.quality(this))
         engine.applyFov(Settings.fov(this))
         engine.invertY = Settings.invertY(this)
@@ -738,11 +877,20 @@ class MainActivity : Activity() {
             padPlaceWas = false
             gamepad.reset()
         }
+        inputManager.registerInputDeviceListener(deviceListener, null)
+        // A gamepad can be connected while the game is paused: check it now.
+        checkGamepadConnection()
         applySettings()
+        if (!pauseOverlay.isPaused) captureMouse()
     }
 
     override fun onPause() {
         super.onPause()
+        releaseMouse()
+        keyboardMouse.reset()
+        kbBreakSent = false
+        kbPlaceWas = false
+        inputManager.unregisterInputDeviceListener(deviceListener)
         if (::surfaceView.isInitialized) surfaceView.onPause()
         // Save on a worker thread, but wait for it a short time, so the data is
         // not lost when Android kills the process after onPause.

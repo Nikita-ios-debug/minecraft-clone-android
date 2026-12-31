@@ -264,3 +264,19 @@ FPS {}   {} м	FPS {}   {} m
 Чувствительность стика геймпада	Gamepad stick sensitivity
 Чувствительность обзора геймпада	Gamepad look sensitivity
 🎮 Геймпад подключён	🎮 Gamepad connected
+🎮 Геймпад отключён	🎮 Gamepad disconnected
+
+ИГРА	GAME
+🖼  Миры ({})	🖼  Worlds ({})
+Создать мир	Create world
+Здесь миров нет... пока!	No worlds here... yet!
+Создайте мир с нуля кнопкой «Создать мир».	Create a world from scratch with the "Create world" button.
+🔄  Сбросить мир	🔄  Reset world
+ЭЛЕМЕНТЫ УПРАВЛЕНИЯ	CONTROLS
+👆  Касание	👆  Touch
+🎮  Геймпад	🎮  Gamepad
+⌨  Клавиатура и мышь	⌨  Keyboard and mouse
+Касание	Touch
+Геймпад	Gamepad
+Чувствительность мыши	Mouse sensitivity
+WASD — движение, пробел — прыжок, Shift — бег, мышь — обзор, ЛКМ — сломать, ПКМ — поставить.	WASD — move, Space — jump, Shift — run, mouse — look, LMB — break, RMB — place.

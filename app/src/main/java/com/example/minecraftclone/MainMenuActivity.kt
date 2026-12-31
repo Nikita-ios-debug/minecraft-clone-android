@@ -9,13 +9,14 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.InputDevice
 import android.hardware.input.InputManager
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
@@ -32,13 +33,62 @@ class MainMenuActivity : Activity() {
     private lateinit var gamepadView: TextView
     private lateinit var skinPreview: SkinView
     private lateinit var skinButton: Button
+    private var rootView: FrameLayout? = null
+    private var worldsPage: View? = null
+    private var worldsRefresh: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyImmersive()
-        CrashLog.install(this)
-        T.load(this)
+        startLoading()
+    }
 
+    // Splash screen first: percent grows from 1 to 100, then the menu appears.
+    private fun startLoading() {
+        val loading = LoadingView(this)
+        setContentView(loading)
+        val startAt = SystemClock.uptimeMillis()
+        val duration = 2200L
+        var ready = false
+        var menu: FrameLayout? = null
+        val tick = object : Runnable {
+            override fun run() {
+                val elapsed = SystemClock.uptimeMillis() - startAt
+                val percent = (1 + elapsed * 99 / duration).toInt().coerceIn(1, 100)
+                loading.percent = percent
+                if (!ready && percent >= 10) {
+                    ready = true
+                    CrashLog.install(this@MainMenuActivity)
+                    T.load(this@MainMenuActivity)
+                }
+                val built = menu
+                if (built == null && ready && percent >= 60) {
+                    val rootView = buildMenu()
+                    menu = rootView
+                    setContentView(rootView)
+                    rootView.addView(loading, FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT))
+                } else if (built != null && percent >= 100) {
+                    built.removeView(loading)
+                    finishMenu()
+                    return
+                }
+                loading.postDelayed(this, 16L)
+            }
+        }
+        loading.post(tick)
+    }
+
+    private fun finishMenu() {
+        updatePlayButton()
+        updatePlayerName()
+        updateSkin()
+        if (!Settings.hasPlayerName(this)) askPlayerName()
+    }
+
+    // Build the menu views. The caller sets them as the content view.
+    private fun buildMenu(): FrameLayout {
         val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         val root = FrameLayout(this)
@@ -219,11 +269,8 @@ class MainMenuActivity : Activity() {
         }
         root.addView(container, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        setContentView(root)
-        updatePlayButton()
-        updatePlayerName()
-        updateSkin()
-        if (!Settings.hasPlayerName(this)) askPlayerName()
+        rootView = root
+        return root
     }
 
     // One-time question on the first start: the nickname stays on the phone.
@@ -329,32 +376,144 @@ class MainMenuActivity : Activity() {
     }
 
     private fun updatePlayButton() {
-        val current = WorldStore.current(this)
-        playButton.text = "${getString(R.string.menu_play).trim()}  —  ${current.name}"
-        worldButton.text = "${getString(R.string.menu_worlds).trim()}  (${
-            WorldStore.count(this)})"
+        // Do not make a world here: the worlds page shows the empty state
+        // until the player presses "Create world".
+        val all = WorldStore.list(this)
+        val current = all.firstOrNull { it.id == Settings.worldId(this) } ?: all.firstOrNull()
+        playButton.text = if (current == null) {
+            getString(R.string.menu_play).trim()
+        } else {
+            "${getString(R.string.menu_play).trim()}  —  ${current.name}"
+        }
+        worldButton.text = "${getString(R.string.menu_worlds).trim()}  (${WorldStore.count(this)})"
     }
 
-    // World list with tap to play, long press to rename or delete.
+    // Full-screen worlds page: header, one tab "Миры (N)", create button and the list.
+    // Tap a world to play, long press to rename, copy, reset or delete.
     private fun showWorlds() {
-        val currentId = WorldStore.current(this).id
+        val parent = rootView ?: return
+        closeWorldsPage()
+
+        val page = FrameLayout(this).apply { isClickable = true }
+        page.addView(MenuBackdropView(this), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        page.addView(View(this).apply { setBackgroundColor(0xCC08101C.toInt()) },
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // Header: back arrow and the title "ИГРА".
+        val header = FrameLayout(this).apply {
+            background = rounded(0xF2101826.toInt(), 0f)
+            setPadding(dp(12f), 0, dp(12f), 0)
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            setTextColor(Palette.TEXT)
+            textSize = 30f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = pressable(Palette.CHIP, darken(Palette.CHIP), 10f)
+            setOnClickListener {
+                SoundManager.playClick()
+                closeWorldsPage()
+            }
+        }
+        header.addView(back, FrameLayout.LayoutParams(dp(44f), dp(44f),
+            Gravity.START or Gravity.CENTER_VERTICAL))
+        header.addView(TextView(this).apply {
+            text = T.t("ИГРА")
+            setTextColor(Palette.TEXT)
+            textSize = 18f
+            letterSpacing = 0.12f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        column.addView(header, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(54f)))
+
+        // Only one tab here: the worlds. No Realms and no servers.
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(24f), dp(14f), dp(24f), 0)
+        }
+        val tabLabel = TextView(this).apply {
+            setTextColor(Palette.TEXT)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            background = rounded(Palette.BUTTON, 6f, Palette.STROKE, 1f)
+        }
+        val tab = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tab.addView(tabLabel, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(46f)))
+        tab.addView(View(this).apply { setBackgroundColor(Palette.TEXT) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3f)))
+        tabs.addView(tab, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        tabs.addView(View(this), LinearLayout.LayoutParams(0, 1, 2f))
+        column.addView(tabs)
+
+        // Green create button under the tab, on the right side.
+        val createRow = LinearLayout(this).apply {
+            gravity = Gravity.END
+            setPadding(dp(24f), dp(12f), dp(24f), 0)
+        }
+        createRow.addView(panelButton(T.t("Создать мир"), Palette.ACCENT, 15f).apply {
+            setOnClickListener {
+                SoundManager.playClick()
+                createWorld()
+            }
+        }, LinearLayout.LayoutParams(dp(220f), dp(46f)))
+        column.addView(createRow)
+
+        // Big panel: empty state or the world rows.
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4f), 0, dp(4f))
+            background = rounded(Palette.CARD, 6f, Palette.STROKE, 1f)
+            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
         }
-        val scroll = scrollWrap(panel)
+        val panelHolder = FrameLayout(this).apply {
+            setPadding(dp(24f), dp(12f), dp(24f), dp(20f))
+        }
+        panelHolder.addView(panel, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        column.addView(panelHolder, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         fun refresh() {
             panel.removeAllViews()
             // The world in use stays on top of the list.
             val list = WorldStore.listSorted(this)
+            val currentId = Settings.worldId(this)
+            tabLabel.text = T.f("🖼  Миры ({})", list.size)
             if (list.isEmpty()) {
-                panel.addView(TextView(this).apply {
-                    text = T.t("Миров пока нет. Нажми «＋ Новый мир».")
-                    setTextColor(Palette.TEXT_DIM)
-                    textSize = 15f
+                val empty = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+                }
+                empty.addView(TextView(this).apply {
+                    text = T.t("Здесь миров нет... пока!")
+                    setTextColor(Palette.TEXT)
+                    textSize = 17f
+                    gravity = Gravity.CENTER
                 })
+                val picParams = LinearLayout.LayoutParams(dp(230f), dp(120f))
+                picParams.topMargin = dp(14f)
+                picParams.bottomMargin = dp(14f)
+                empty.addView(EmptyWorldsView(this), picParams)
+                empty.addView(TextView(this).apply {
+                    text = T.t("Создайте мир с нуля кнопкой «Создать мир».")
+                    setTextColor(Palette.TEXT_DIM)
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                })
+                panel.addView(empty, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                return
             }
+            val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             for (world in list) {
                 val mark = if (world.id == currentId) "▶ " else ""
                 val edits = SaveManager.editCount(this, world.id)
@@ -378,31 +537,45 @@ class MainMenuActivity : Activity() {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 )
                 params.bottomMargin = dp(8f)
-                panel.addView(button, params)
+                rows.addView(button, params)
             }
+            panel.addView(scrollWrap(rows), LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
         }
+        worldsRefresh = { refresh() }
         refresh()
 
-        dialogBuilder()
-            .setTitle(T.t("🌍 Миры"))
-            .setView(scroll)
-            .setPositiveButton(T.t("＋ Новый мир")) { _, _ -> createWorld() }
-            .setNeutralButton(T.t("Сброс мира")) { _, _ -> resetWorld() }
-            .setNegativeButton(T.t("Закрыть"), null)
-            .show()
+        page.addView(column, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        parent.addView(page, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        worldsPage = page
     }
 
-    // Rename or delete one world.
+    private fun closeWorldsPage() {
+        val page = worldsPage ?: return
+        (page.parent as? ViewGroup)?.removeView(page)
+        worldsPage = null
+        worldsRefresh = null
+    }
+
+    // Rename, copy, reset or delete one world.
     private fun worldActions(world: WorldInfo, onDone: () -> Unit) {
         dialogBuilder()
             .setTitle(world.name)
-            .setItems(arrayOf(T.t("✏  Переименовать"), T.t("💾  Сохранить копию"), T.t("🗑  Удалить мир"))) { _, which ->
+            .setItems(arrayOf(
+                T.t("✏  Переименовать"),
+                T.t("💾  Сохранить копию"),
+                T.t("🔄  Сбросить мир"),
+                T.t("🗑  Удалить мир")
+            )) { _, which ->
                 when (which) {
                     0 -> renameWorld(world, onDone)
                     1 -> {
                         val ok = SaveManager.backup(this, world.id)
                         toast(if (ok) T.t("Копия мира сохранена") else T.t("Пока нечего копировать"))
                     }
+                    2 -> resetWorld(world, onDone)
                     else -> deleteWorld(world, onDone)
                 }
             }
@@ -487,14 +660,14 @@ class MainMenuActivity : Activity() {
             .show()
     }
 
-    private fun resetWorld() {
-        val world = WorldStore.current(this)
+    private fun resetWorld(world: WorldInfo, onDone: () -> Unit) {
         dialogBuilder()
             .setTitle(T.t("Сброс мира"))
             .setMessage(T.f("Удалить постройки в мире «{}»? Мир будет сгенерирован заново.", world.name))
             .setPositiveButton(T.t("Сбросить")) { _, _ ->
                 SaveManager.clear(this, world.id)
                 toast(T.t("Мир сброшен"))
+                onDone()
             }
             .setNegativeButton(T.t("Отмена"), null)
             .show()
@@ -545,9 +718,8 @@ class MainMenuActivity : Activity() {
 
     // Show in the menu when a gamepad is connected.
     private fun updateGamepadState() {
-        val connected = InputDevice.getDeviceIds().any { id ->
-            InputDevice.getDevice(id)?.let { GamepadInput.isGamepadDevice(it) } == true
-        }
+        if (!::gamepadView.isInitialized) return
+        val connected = GamepadInput.hasConnectedGamepad()
         gamepadView.visibility = if (connected) View.VISIBLE else View.GONE
         if (connected) gamepadView.text = T.t("🎮 Геймпад подключён")
     }
@@ -555,9 +727,14 @@ class MainMenuActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // The player can pick another world in the list: keep the play button right.
-        updatePlayButton()
-        updatePlayerName()
-        updateSkin()
+        // The splash screen may still cover the not yet built menu.
+        if (::playButton.isInitialized) {
+            updatePlayButton()
+            updatePlayerName()
+            updateSkin()
+        }
+        // The worlds page may be open: show the new list after a game or a dialog.
+        worldsRefresh?.invoke()
         inputManager.registerInputDeviceListener(deviceListener, null)
         updateGamepadState()
     }
@@ -577,6 +754,10 @@ class MainMenuActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (worldsPage != null) {
+            closeWorldsPage()
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastBack < 2000) {
             finishAffinity()

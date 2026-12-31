@@ -92,45 +92,17 @@ object SettingsDialog {
             textSize = 13f
         }, blockParams(context, 10f))
 
-        // Controls.
-        panel.addView(context.sectionLabel(T.t("УПРАВЛЕНИЕ")))
-        val sensBar = slider(context, panel, T.t("Чувствительность обзора"), 270,
-            ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt().coerceIn(0, 270),
-            sensitivityText(((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt())) {
-            Settings.setSensitivity(context, 0.3f + it / 270f * 2.7f)
-            sensitivityText(it)
-        }
-        val moveSensBar = slider(context, panel, T.t("Чувствительность стика движения"), 150,
-            ((Settings.moveSensitivity(context) - 0.5f) * 100f).toInt().coerceIn(0, 150),
-            "%.1f×".format(Settings.moveSensitivity(context))) {
-            Settings.setMoveSensitivity(context, 0.5f + it / 100f)
-            "%.1f×".format(0.5f + it / 100f)
-        }
-        panel.addView(checkBox(context, T.t("Инвертировать обзор по вертикали"), Settings.invertY(context)) {
-            Settings.setInvertY(context, it)
-        }, checkParams())
-        panel.addView(checkBox(context, T.t("Авто-прыжок на ступеньку"), Settings.autoJump(context)) {
-            Settings.setAutoJump(context, it)
-        }, checkParams())
-        panel.addView(checkBox(context, T.t("Вибрация при разрушении блока"), Settings.vibration(context)) {
-            Settings.setVibration(context, it)
-            Vibrate.enabled = it
-        }, checkParams())
-
-        // Gamepad.
-        panel.addView(context.sectionLabel(T.t("ГЕЙМПАД")))
-        val padMoveBar = slider(context, panel, T.t("Чувствительность стика геймпада"), 150,
-            ((Settings.padMoveSensitivity(context) - 0.5f) * 100f).toInt().coerceIn(0, 150),
-            "%.1f×".format(Settings.padMoveSensitivity(context))) {
-            Settings.setPadMoveSensitivity(context, 0.5f + it / 100f)
-            "%.1f×".format(0.5f + it / 100f)
-        }
-        val padLookBar = slider(context, panel, T.t("Чувствительность обзора геймпада"), 270,
-            ((Settings.padLookSensitivity(context) - 0.3f) / 2.7f * 270f).toInt().coerceIn(0, 270),
-            "%.1f×".format(Settings.padLookSensitivity(context))) {
-            Settings.setPadLookSensitivity(context, 0.3f + it / 270f * 2.7f)
-            "%.1f×".format(0.3f + it / 270f * 2.7f)
-        }
+        // Controls: three pages, like the game menus the players know.
+        panel.addView(context.sectionLabel(T.t("ЭЛЕМЕНТЫ УПРАВЛЕНИЯ")))
+        panel.addView(controlButton(context, T.t("👆  Касание")) {
+            showTouchSettings(context)
+        }, blockParams(context, 8f))
+        panel.addView(controlButton(context, T.t("🎮  Геймпад")) {
+            showGamepadSettings(context)
+        }, blockParams(context, 8f))
+        panel.addView(controlButton(context, T.t("⌨  Клавиатура и мышь")) {
+            showKeyboardMouseSettings(context)
+        }, blockParams(context, 10f))
 
         // Sound.
         panel.addView(context.sectionLabel(T.t("ЗВУК")))
@@ -186,10 +158,6 @@ object SettingsDialog {
             qualityButton.text = qualityText(quality, maxDistance)
             frameRate = Settings.frameRate(context)
             frameRateButton.text = frameRateText(frameRate)
-            sensBar.progress = ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
-            moveSensBar.progress = ((Settings.moveSensitivity(context) - 0.5f) * 100f).toInt()
-            padMoveBar.progress = ((Settings.padMoveSensitivity(context) - 0.5f) * 100f).toInt()
-            padLookBar.progress = ((Settings.padLookSensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
             fovBar.progress = (Settings.fov(context) - 60f).toInt()
             volumeBar.progress = (Settings.volume(context) * 100f).toInt()
             musicBar.progress = (Settings.musicVolume(context) * 100f).toInt()
@@ -209,6 +177,86 @@ object SettingsDialog {
             .setOnCancelListener { onClose() }
             .show()
     }
+
+    // Touch controls page.
+    private fun showTouchSettings(context: Context) {
+        val panel = context.card(20f)
+        slider(context, panel, T.t("Чувствительность обзора"), 270,
+            ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt().coerceIn(0, 270),
+            sensitivityText(((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt())) {
+            Settings.setSensitivity(context, 0.3f + it / 270f * 2.7f)
+            sensitivityText(it)
+        }
+        slider(context, panel, T.t("Чувствительность стика движения"), 150,
+            ((Settings.moveSensitivity(context) - 0.5f) * 100f).toInt().coerceIn(0, 150),
+            "%.1f×".format(Settings.moveSensitivity(context))) {
+            Settings.setMoveSensitivity(context, 0.5f + it / 100f)
+            "%.1f×".format(0.5f + it / 100f)
+        }
+        panel.addView(checkBox(context, T.t("Инвертировать обзор по вертикали"), Settings.invertY(context)) {
+            Settings.setInvertY(context, it)
+        }, checkParams())
+        panel.addView(checkBox(context, T.t("Авто-прыжок на ступеньку"), Settings.autoJump(context)) {
+            Settings.setAutoJump(context, it)
+        }, checkParams())
+        panel.addView(checkBox(context, T.t("Вибрация при разрушении блока"), Settings.vibration(context)) {
+            Settings.setVibration(context, it)
+            Vibrate.enabled = it
+        }, checkParams())
+        subDialog(context, T.t("Касание"), panel)
+    }
+
+    // Gamepad page.
+    private fun showGamepadSettings(context: Context) {
+        val panel = context.card(20f)
+        slider(context, panel, T.t("Чувствительность стика геймпада"), 150,
+            ((Settings.padMoveSensitivity(context) - 0.5f) * 100f).toInt().coerceIn(0, 150),
+            "%.1f×".format(Settings.padMoveSensitivity(context))) {
+            Settings.setPadMoveSensitivity(context, 0.5f + it / 100f)
+            "%.1f×".format(0.5f + it / 100f)
+        }
+        slider(context, panel, T.t("Чувствительность обзора геймпада"), 270,
+            ((Settings.padLookSensitivity(context) - 0.3f) / 2.7f * 270f).toInt().coerceIn(0, 270),
+            "%.1f×".format(Settings.padLookSensitivity(context))) {
+            Settings.setPadLookSensitivity(context, 0.3f + it / 270f * 2.7f)
+            "%.1f×".format(0.3f + it / 270f * 2.7f)
+        }
+        subDialog(context, T.t("Геймпад"), panel)
+    }
+
+    // Keyboard and mouse page.
+    private fun showKeyboardMouseSettings(context: Context) {
+        val panel = context.card(20f)
+        slider(context, panel, T.t("Чувствительность мыши"), 270,
+            ((Settings.mouseSensitivity(context) - 0.3f) / 2.7f * 270f).toInt().coerceIn(0, 270),
+            "%.1f×".format(Settings.mouseSensitivity(context))) {
+            Settings.setMouseSensitivity(context, 0.3f + it / 270f * 2.7f)
+            "%.1f×".format(0.3f + it / 270f * 2.7f)
+        }
+        panel.addView(TextView(context).apply {
+            text = T.t("WASD — движение, пробел — прыжок, Shift — бег, мышь — обзор, ЛКМ — сломать, ПКМ — поставить.")
+            setTextColor(Palette.TEXT_DIM)
+            textSize = 13f
+        }, blockParams(context, 4f))
+        subDialog(context, T.t("Клавиатура и мышь"), panel)
+    }
+
+    private fun subDialog(context: Context, title: String, panel: LinearLayout) {
+        context.dialogBuilder()
+            .setTitle(title)
+            .setView(context.scrollWrap(panel))
+            .setPositiveButton(T.t("Готово"), null)
+            .show()
+    }
+
+    private fun controlButton(context: Context, text: String, onClick: () -> Unit) =
+        context.panelButton(text, Palette.BLUE, 15f).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setOnClickListener {
+                SoundManager.playClick()
+                onClick()
+            }
+        }
 
     // Language list: the name of every language is written in that language.
     private fun showLanguagePicker(context: Context) {
