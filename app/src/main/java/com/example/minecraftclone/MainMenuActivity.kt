@@ -2,6 +2,7 @@ package com.example.minecraftclone
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -12,6 +13,8 @@ import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.InputDevice
+import android.hardware.input.InputManager
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
@@ -26,6 +29,7 @@ class MainMenuActivity : Activity() {
     private lateinit var playButton: Button
     private lateinit var worldButton: Button
     private lateinit var playerNameView: TextView
+    private lateinit var gamepadView: TextView
     private lateinit var skinPreview: SkinView
     private lateinit var skinButton: Button
 
@@ -114,7 +118,16 @@ class MainMenuActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        gamepadView = TextView(this).apply {
+            setTextColor(Palette.ACCENT)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
+            setPadding(0, 0, 0, dp(4f))
+            visibility = View.GONE
+        }
         skinColumn.addView(playerNameView)
+        skinColumn.addView(gamepadView)
         skinColumn.addView(skinButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(38f)))
         val skinRow = LinearLayout(this).apply {
@@ -521,12 +534,37 @@ class MainMenuActivity : Activity() {
             .show()
     }
 
+    private val inputManager by lazy {
+        getSystemService(Context.INPUT_SERVICE) as InputManager
+    }
+    private val deviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = updateGamepadState()
+        override fun onInputDeviceRemoved(deviceId: Int) = updateGamepadState()
+        override fun onInputDeviceChanged(deviceId: Int) = updateGamepadState()
+    }
+
+    // Show in the menu when a gamepad is connected.
+    private fun updateGamepadState() {
+        val connected = InputDevice.getDeviceIds().any { id ->
+            InputDevice.getDevice(id)?.let { GamepadInput.isGamepadDevice(it) } == true
+        }
+        gamepadView.visibility = if (connected) View.VISIBLE else View.GONE
+        if (connected) gamepadView.text = T.t("🎮 Геймпад подключён")
+    }
+
     override fun onResume() {
         super.onResume()
         // The player can pick another world in the list: keep the play button right.
         updatePlayButton()
         updatePlayerName()
         updateSkin()
+        inputManager.registerInputDeviceListener(deviceListener, null)
+        updateGamepadState()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        inputManager.unregisterInputDeviceListener(deviceListener)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

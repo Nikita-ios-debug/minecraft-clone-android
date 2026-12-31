@@ -259,3 +259,7 @@ FPS {}   {} м	FPS {}   {} m
 • Геймпад: левый стик — ходьба, правый — обзор.	• Gamepad: linker Stick — gehen, rechter — umsehen.
 • Геймпад: A — прыжок, X или LT — сломать, B или RT — поставить.	• Gamepad: A — springen, X oder LT — abbrechen, B oder RT — setzen.
 • Геймпад: Y или L3 — бег, L1/R1 — выбор блока, Start — пауза.	• Gamepad: Y oder L3 — rennen, L1/R1 — Block wählen, Start — Pause.
+ГЕЙМПАД	GAMEPAD
+Чувствительность стика геймпада	Empfindlichkeit des Gamepad-Sticks
+Чувствительность обзора геймпада	Sicht-Empfindlichkeit des Gamepads
+🎮 Геймпад подключён	🎮 Gamepad verbunden

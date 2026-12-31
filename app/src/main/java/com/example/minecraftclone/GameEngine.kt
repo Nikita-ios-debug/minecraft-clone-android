@@ -64,6 +64,14 @@ class GameEngine(
     @Volatile
     var moveSensitivity = 1f
 
+    // Gamepad move stick speed multiplier, from the settings.
+    @Volatile
+    var padMoveSensitivity = 1f
+
+    // Gamepad right stick look speed, from the settings.
+    @Volatile
+    var padLookSensitivity = 1f
+
     // Field of view in degrees, from the settings.
     @Volatile
     var fov = 75f
@@ -388,6 +396,8 @@ class GameEngine(
         }
         sensitivity = Settings.sensitivity(context)
         moveSensitivity = Settings.moveSensitivity(context)
+        padMoveSensitivity = Settings.padMoveSensitivity(context)
+        padLookSensitivity = Settings.padLookSensitivity(context)
         fov = Settings.fov(context)
         invertY = Settings.invertY(context)
         showHud = Settings.showHud(context)
@@ -951,8 +961,10 @@ class GameEngine(
         val wasX = player.x
         val wasZ = player.z
         val pad = gamepad
-        val jx = (joystick.vector[0] + (pad?.moveX ?: 0f)).coerceIn(-1f, 1f)
-        val jz = (joystick.vector[1] + (pad?.moveY ?: 0f)).coerceIn(-1f, 1f)
+        val padX = ((pad?.moveX ?: 0f) * padMoveSensitivity).coerceIn(-1f, 1f)
+        val padZ = ((pad?.moveY ?: 0f) * padMoveSensitivity).coerceIn(-1f, 1f)
+        val jx = (joystick.vector[0] + padX).coerceIn(-1f, 1f)
+        val jz = (joystick.vector[1] + padZ).coerceIn(-1f, 1f)
         val nowInWater = isInWater(player.x, player.y, player.z)
         if (nowInWater && !wasInWater) SoundManager.playSplash()
         wasInWater = nowInWater
@@ -968,7 +980,7 @@ class GameEngine(
             val dy = touchLook.vector[1] * sens * (if (invertY) -1f else 1f)
             player.rotate(touchLook.vector[0] * sens, dy)
         } else if (pad != null && (abs(pad.lookX) > 0.01f || abs(pad.lookY) > 0.01f)) {
-            val sens = 0.03f * sensitivity
+            val sens = 0.03f * padLookSensitivity
             val dy = pad.lookY * sens * (if (invertY) -1f else 1f)
             player.rotate(pad.lookX * sens, dy)
         }

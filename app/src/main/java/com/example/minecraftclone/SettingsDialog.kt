@@ -117,6 +117,21 @@ object SettingsDialog {
             Vibrate.enabled = it
         }, checkParams())
 
+        // Gamepad.
+        panel.addView(context.sectionLabel(T.t("ГЕЙМПАД")))
+        val padMoveBar = slider(context, panel, T.t("Чувствительность стика геймпада"), 150,
+            ((Settings.padMoveSensitivity(context) - 0.5f) * 100f).toInt().coerceIn(0, 150),
+            "%.1f×".format(Settings.padMoveSensitivity(context))) {
+            Settings.setPadMoveSensitivity(context, 0.5f + it / 100f)
+            "%.1f×".format(0.5f + it / 100f)
+        }
+        val padLookBar = slider(context, panel, T.t("Чувствительность обзора геймпада"), 270,
+            ((Settings.padLookSensitivity(context) - 0.3f) / 2.7f * 270f).toInt().coerceIn(0, 270),
+            "%.1f×".format(Settings.padLookSensitivity(context))) {
+            Settings.setPadLookSensitivity(context, 0.3f + it / 270f * 2.7f)
+            "%.1f×".format(0.3f + it / 270f * 2.7f)
+        }
+
         // Sound.
         panel.addView(context.sectionLabel(T.t("ЗВУК")))
         val volumeBar = slider(context, panel, T.t("Громкость звука"), 100,
@@ -173,6 +188,8 @@ object SettingsDialog {
             frameRateButton.text = frameRateText(frameRate)
             sensBar.progress = ((Settings.sensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
             moveSensBar.progress = ((Settings.moveSensitivity(context) - 0.5f) * 100f).toInt()
+            padMoveBar.progress = ((Settings.padMoveSensitivity(context) - 0.5f) * 100f).toInt()
+            padLookBar.progress = ((Settings.padLookSensitivity(context) - 0.3f) / 2.7f * 270f).toInt()
             fovBar.progress = (Settings.fov(context) - 60f).toInt()
             volumeBar.progress = (Settings.volume(context) * 100f).toInt()
             musicBar.progress = (Settings.musicVolume(context) * 100f).toInt()

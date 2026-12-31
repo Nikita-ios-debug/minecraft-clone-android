@@ -259,3 +259,7 @@ FPS {}   {} м	FPS {}   {} m
 • Геймпад: левый стик — ходьба, правый — обзор.	• Manette : stick gauche — marcher, droit — regarder.
 • Геймпад: A — прыжок, X или LT — сломать, B или RT — поставить.	• Manette : A — sauter, X ou LT — casser, B ou RT — poser.
 • Геймпад: Y или L3 — бег, L1/R1 — выбор блока, Start — пауза.	• Manette : Y ou L3 — courir, L1/R1 — choisir un bloc, Start — pause.
+ГЕЙМПАД	MANETTE
+Чувствительность стика геймпада	Sensibilité du stick de la manette
+Чувствительность обзора геймпада	Sensibilité de la vue de la manette
+🎮 Геймпад подключён	🎮 Manette connectée

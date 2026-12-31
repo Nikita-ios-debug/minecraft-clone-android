@@ -36,6 +36,22 @@ object Settings {
         prefs(context).edit().putFloat("move_sens", value.coerceIn(0.5f, 2f)).apply()
     }
 
+    // Gamepad move stick sensitivity: 0.5 (slow) .. 2.0 (fast), 1.0 is the normal speed.
+    fun padMoveSensitivity(context: Context): Float =
+        prefs(context).getFloat("pad_move_sens", 1f).coerceIn(0.5f, 2f)
+
+    fun setPadMoveSensitivity(context: Context, value: Float) {
+        prefs(context).edit().putFloat("pad_move_sens", value.coerceIn(0.5f, 2f)).apply()
+    }
+
+    // Gamepad look sensitivity: 0.3 (slow) .. 3.0 (fast).
+    fun padLookSensitivity(context: Context): Float =
+        prefs(context).getFloat("pad_look_sens", 1f).coerceIn(0.3f, 3f)
+
+    fun setPadLookSensitivity(context: Context, value: Float) {
+        prefs(context).edit().putFloat("pad_look_sens", value.coerceIn(0.3f, 3f)).apply()
+    }
+
     fun sound(context: Context): Boolean = prefs(context).getBoolean("sound", true)
 
     fun setSound(context: Context, on: Boolean) {

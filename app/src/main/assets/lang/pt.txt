@@ -259,3 +259,7 @@ FPS {}   {} м	FPS {}   {} m
 • Геймпад: левый стик — ходьба, правый — обзор.	• Controle: analógico esquerdo — andar, direito — olhar.
 • Геймпад: A — прыжок, X или LT — сломать, B или RT — поставить.	• Controle: A — pular, X ou LT — quebrar, B ou RT — colocar.
 • Геймпад: Y или L3 — бег, L1/R1 — выбор блока, Start — пауза.	• Controle: Y ou L3 — correr, L1/R1 — escolher bloco, Start — pausa.
+ГЕЙМПАД	CONTROLE
+Чувствительность стика геймпада	Sensibilidade do analógico do controle
+Чувствительность обзора геймпада	Sensibilidade da visão do controle
+🎮 Геймпад подключён	🎮 Controle conectado

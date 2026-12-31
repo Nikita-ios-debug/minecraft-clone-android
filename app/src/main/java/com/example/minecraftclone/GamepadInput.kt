@@ -128,6 +128,10 @@ class GamepadInput {
             event.isFromSource(InputDevice.SOURCE_GAMEPAD) ||
                 event.isFromSource(InputDevice.SOURCE_JOYSTICK)
 
+        // True when a connected input device is a gamepad or a joystick.
+        fun isGamepadDevice(device: InputDevice): Boolean =
+            (device.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) != 0
+
         // Length of the movement stick, for the sprint threshold.
         fun magnitude(x: Float, y: Float): Float = sqrt(x * x + y * y)
     }

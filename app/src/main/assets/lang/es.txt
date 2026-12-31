@@ -259,3 +259,7 @@ FPS {}   {} м	FPS {}   {} m
 • Геймпад: левый стик — ходьба, правый — обзор.	• Mando: palanca izquierda — caminar, derecha — mirar.
 • Геймпад: A — прыжок, X или LT — сломать, B или RT — поставить.	• Mando: A — saltar, X o LT — romper, B o RT — colocar.
 • Геймпад: Y или L3 — бег, L1/R1 — выбор блока, Start — пауза.	• Mando: Y o L3 — correr, L1/R1 — elegir bloque, Start — pausa.
+ГЕЙМПАД	MANDO
+Чувствительность стика геймпада	Sensibilidad del stick del mando
+Чувствительность обзора геймпада	Sensibilidad de vista del mando
+🎮 Геймпад подключён	🎮 Mando conectado
