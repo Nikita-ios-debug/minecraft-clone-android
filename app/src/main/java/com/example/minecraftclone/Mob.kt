@@ -85,3 +85,32 @@ class Mob(var x: Float, var z: Float, val kind: MobKind, val baby: Boolean = fal
         return true
     }
 }
+
+// A broken block that lies in the world until the player picks it up.
+class ItemDrop(val type: BlockType, val x: Float, startY: Float, val restY: Float, val z: Float) {
+    var y = startY
+        private set
+    var age = 0f
+        private set
+    // Spin around the vertical axis, in degrees.
+    var spin = 0f
+        private set
+    // The item hops up a little and falls to the ground below.
+    private var vy = 1.6f
+
+    fun update(dt: Float) {
+        age += dt
+        spin = (spin + dt * 120f) % 360f
+        if (vy != 0f || y > restY) {
+            vy -= 22f * dt
+            y += vy * dt
+            if (y <= restY) {
+                y = restY
+                vy = 0f
+            }
+        }
+    }
+
+    // Height of the item on the ground, with a slow bob.
+    val renderY: Float get() = y + if (vy == 0f) sin(age * 3f) * 0.04f else 0f
+}

@@ -145,6 +145,9 @@ class GameEngine(
 
     private val mobs = ArrayList<Mob>()
 
+    // Broken blocks waiting on the ground to be picked up.
+    private val drops = ArrayList<ItemDrop>()
+
     // The renderer must not touch the world before initialize() has finished.
     @Volatile
     private var ready = false
@@ -285,6 +288,11 @@ class GameEngine(
     init {
         // The inventory shows how many blocks the player holds.
         inventory.countProvider = { type -> blockCounts.get(type.id) }
+    }
+
+    // The hotbar redraws only when a count changes. It does not poll the counts.
+    private fun refreshInventory() {
+        inventory.post { inventory.invalidate() }
     }
 
     fun setLookJoystick(j: JoystickView) { lookJoystick = j }
@@ -495,6 +503,7 @@ class GameEngine(
             val saved = savedDurability?.getOrNull(type.id) ?: 0
             itemDurability.set(type.id, if (saved in 1..type.durability) saved else type.durability)
         }
+        refreshInventory()
 
         // The player must stand on solid ground from the first frame: only the
         // spawn chunk is generated here, the rest one chunk per frame.
@@ -774,6 +783,7 @@ class GameEngine(
             }
 
             drawMobs()
+            drawDrops()
 
             // Transparent faces last, far to near, so water and glass blend in order.
             GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -900,6 +910,17 @@ class GameEngine(
             val headY = mob.y + kind.height * s + 0.18f * s + bob
             drawFlatCube(darken(kind.color), mob.x + fx * kind.width * s * 0.6f, headY,
                 mob.z + fz * kind.width * s * 0.6f, 0.42f * s, 0.38f * s, 0.42f * s, yawDegrees)
+        }
+        GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
+    }
+
+    // Dropped blocks: small spinning cubes in the colour of the block.
+    private fun drawDrops() {
+        if (drops.isEmpty()) return
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        for (drop in drops) {
+            drawFlatCube(drop.type.baseColor(), drop.x, drop.renderY, drop.z,
+                0.3f, 0.3f, 0.3f, drop.spin)
         }
         GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
     }
@@ -1042,6 +1063,7 @@ class GameEngine(
         updateBreaking(dt)
         updateSteps(dt, running)
         updateMobs(dt)
+        updateDrops(dt)
         updateEnemies()
         updateAmbient()
 
@@ -1390,6 +1412,35 @@ class GameEngine(
         }
     }
 
+    // Items bob in place. The player picks them up by walking close.
+    private fun updateDrops(dt: Float) {
+        if (drops.isEmpty()) return
+        val reach = 1.8f * 1.8f
+        val maxDistance = (renderDistance * 16 + 16).toFloat()
+        val maxDistance2 = maxDistance * maxDistance
+        var i = 0
+        while (i < drops.size) {
+            val drop = drops[i]
+            drop.update(dt)
+            val dx = player.x - drop.x
+            val dy = player.y + 0.9f - drop.renderY
+            val dz = player.z - drop.z
+            if (drop.age > 0.35f && dx * dx + dy * dy + dz * dz < reach) {
+                blockCounts.addAndGet(drop.type.id, 1)
+                drops.removeAt(i)
+                SoundManager.playPickup()
+                refreshInventory()
+                continue
+            }
+            // An item far behind or lying for five minutes goes away.
+            if (drop.age > 300f || dx * dx + dz * dz > maxDistance2) {
+                drops.removeAt(i)
+                continue
+            }
+            i++
+        }
+    }
+
     // A zombie walks at the player, stops at arm length and hits now and then.
     private fun updateZombie(mob: Mob, dt: Float) {
         mob.attackCooldown = (mob.attackCooldown - dt).coerceAtLeast(0f)
@@ -1617,6 +1668,7 @@ class GameEngine(
         buildQueue.clear()
         dirtyChunks.clear()
         mobs.clear()
+        drops.clear()
         drawOrder = emptyList()
         frameHit = null
         targetName = ""
@@ -1642,16 +1694,25 @@ class GameEngine(
         world.setBlock(sel, place)
         if (sel == BlockType.TORCH) torches.add(place)
         if (!creative) blockCounts.decrementAndGet(sel.id)
+        refreshInventory()
         placedCount++
         SoundManager.playPlace()
         rebuildAround(place)
     }
 
-    // Break a block fully. The block goes to the inventory supply.
+    // Break a block fully. The block falls out as an item to pick up.
     private fun removeBlock(pos: BlockPosition, type: BlockType) {
         world.setBlock(BlockType.AIR, pos)
         if (type == BlockType.TORCH) torches.remove(pos)
-        if (!creative) blockCounts.incrementAndGet(type.id)
+        // Find the first solid block below, so the item falls down to it.
+        var below = pos.y - 1
+        val lowest = maxOf(pos.y - 24, 0)
+        while (below > lowest && !world.getBlock(pos.x, below, pos.z).isSolid) below--
+        val restY = if (world.getBlock(pos.x, below, pos.z).isSolid) below + 0.65f
+            else pos.y.toFloat()
+        drops.add(ItemDrop(type, pos.x.toFloat(), pos.y.toFloat(), restY, pos.z.toFloat()))
+        // A cap keeps many breaks in one spot cheap.
+        while (drops.size > 128) drops.removeAt(0)
         brokenCount++
         SoundManager.playBreak(type)
         Vibrate.breakTick(context)
@@ -1701,6 +1762,7 @@ class GameEngine(
             if (ok) {
                 blockCounts.addAndGet(recipe.input.id, -recipe.inputCount)
                 blockCounts.addAndGet(recipe.output.id, recipe.outputCount)
+                refreshInventory()
             }
             surfaceView.post { done(ok) }
         }
@@ -1728,6 +1790,7 @@ class GameEngine(
                 itemDurability.set(recipe.output.id, recipe.output.durability)
                 // A new tool goes into the hand at once, so it is easy to find.
                 if (heldTool == null) heldTool = recipe.output
+                refreshInventory()
             }
             surfaceView.post { done(ok) }
         }
@@ -1741,6 +1804,7 @@ class GameEngine(
                 blockCounts.addAndGet(recipe.input.id, -recipe.inputCount)
                 recipe.outputBlock?.let { blockCounts.addAndGet(it.id, recipe.outputCount) }
                 recipe.outputItem?.let { itemCounts.addAndGet(it.id, recipe.outputCount) }
+                refreshInventory()
             }
             surfaceView.post { done(ok) }
         }

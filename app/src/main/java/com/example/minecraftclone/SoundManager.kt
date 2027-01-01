@@ -117,6 +117,8 @@ object SoundManager {
     fun playCraft() = play("craft", 0.7f, 1f)
     fun playClick() = play("click", 0.5f, 1f)
 
+    fun playPickup() = play("click", 0.35f, 1.4f)
+
     // Quiet background sound: wind by day, crickets by night.
     fun playAmbient(night: Boolean) = play(if (night) "ambient_night" else "ambient_day", 0.35f, 1f)
 
