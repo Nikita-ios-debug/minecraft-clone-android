@@ -153,48 +153,163 @@ class WorldGenerator(val seed: Int) {
         return blockAt(pos.x, pos.y, pos.z, h, b)
     }
 
-    fun shouldGenerateTree(x: Int, z: Int): Boolean {
-        val b = biomeMapper.biomeAt(x, z)
-        if (b.treeDensity == 0.0) return false
-        return treeNoise.noise(x * 0.25, z * 0.25) > (1.0 - b.treeDensity * 10)
+    // Deterministic hash of a grid cell: the same tree grows in the same place.
+    private fun cellHash(cx: Int, cz: Int): Long {
+        var h = cx * 374761393L + cz * 668265263L + seed * 1442695041L
+        h = (h xor (h ushr 13)) * 1274126177L
+        return h xor (h ushr 16)
     }
 
-    fun buildTree(x: Int, baseY: Int, z: Int, world: World, biome: Biome) {
-        // Mixed heights: the forest now has low and tall trees side by side.
-        val h = when (biome) {
-            Biome.FOREST -> (4..10).random()
-            Biome.PLAINS -> (3..7).random()
-            Biome.TUNDRA -> (3..6).random()
-            else -> (3..8).random()
-        }
+    // One tree at most per grid cell, at a random point inside the cell.
+    // Forest cells are small and almost always full, so forests are dense.
+    private fun cellSize(b: Biome): Int = when (b) {
+        // Step 7 and a crown radius of 2: two trees stay at least 5 blocks
+        // apart, so their crowns never merge into one solid mass.
+        Biome.FOREST -> 7
+        Biome.MOUNTAINS -> 7
+        Biome.PLAINS -> 8
+        Biome.TUNDRA -> 9
+        else -> 0
+    }
 
-        for (dy in 0 until h) {
-            val p = BlockPosition(x, baseY + dy, z)
-            if (world.getBlock(p) == BlockType.AIR) {
-                world.setBlock(BlockType.WOOD, p, false)
+    private fun treeChance(b: Biome): Double = when (b) {
+        Biome.FOREST -> 0.85
+        Biome.MOUNTAINS -> 0.25
+        Biome.PLAINS -> 0.22
+        Biome.TUNDRA -> 0.30
+        else -> 0.0
+    }
+
+    // True inside or close to a generated building: no trees grow there.
+    private fun nearStructure(x: Int, z: Int): Boolean {
+        val cx = Math.floorDiv(x, 16)
+        val cz = Math.floorDiv(z, 16)
+        for (dxc in -1..1) {
+            for (dzc in -1..1) {
+                val centerX = (cx + dxc) * 16 + 8
+                val centerZ = (cz + dzc) * 16 + 8
+                val n = structureNoise.noise(centerX * 0.005, centerZ * 0.005)
+                val biome = biomeMapper.biomeAt(centerX, centerZ)
+                val reach = when {
+                    n > 0.65 && (biome == Biome.PLAINS || biome == Biome.FOREST) -> 11
+                    n > 0.70 && biome == Biome.DESERT -> 5
+                    n > 0.55 && n < 0.62 && biome == Biome.MOUNTAINS -> 5
+                    else -> 0
+                }
+                if (reach > 0 && abs(x - centerX) <= reach && abs(z - centerZ) <= reach) {
+                    return true
+                }
             }
         }
+        return false
+    }
 
-        val topY = baseY + h
-        val crownRadius = when (biome) {
-            Biome.TUNDRA -> 1
-            Biome.FOREST -> 3
-            else -> 2
+    private fun isTreeAt(x: Int, z: Int): Boolean {
+        val b = biomeMapper.biomeAt(x, z)
+        val cell = cellSize(b)
+        if (cell == 0) return false
+        if (treeChance(b) == 0.0) return false
+        val cx = Math.floorDiv(x, cell)
+        val cz = Math.floorDiv(z, cell)
+        val h = cellHash(cx, cz)
+        // Random point inside the cell. The jitter is limited so that trees
+        // in two neighbour cells keep a full crown of space between them.
+        val maxOffset = (cell - 5).coerceAtLeast(1)
+        val ox = ((h ushr 8) and 0xFFFF).toInt() % (maxOffset + 1)
+        val oz = ((h ushr 24) and 0xFFFF).toInt() % (maxOffset + 1)
+        if (x - cx * cell != ox || z - cz * cell != oz) return false
+        // Random keep/drop roll, plus patches that make groves and clearings.
+        val roll = ((h ushr 40) and 0xFFFF) / 65536.0
+        val patch = treeNoise.noise(x * 0.06, z * 0.06) * 0.18
+        return roll < (treeChance(b) + patch).coerceIn(0.0, 0.95)
+    }
+
+    // Build one tree, but write only the blocks that fall inside the chunk.
+    // The same tree is built by every chunk it touches, so crowns are never cut.
+    private fun buildTree(
+        x: Int, baseY: Int, z: Int, world: World, biome: Biome,
+        minX: Int, maxX: Int, minZ: Int, maxZ: Int
+    ) {
+        val rnd = java.util.Random(
+            (x.toLong() * 3129871L) xor (z.toLong() * 116129781L) xor (biome.ordinal * 97L)
+        )
+        fun put(bx: Int, by: Int, bz: Int, type: BlockType) {
+            if (bx < minX || bx > maxX || bz < minZ || bz > maxZ) return
+            val p = BlockPosition(bx, by, bz)
+            if (world.getBlock(p) == BlockType.AIR) world.setBlock(type, p, false)
         }
 
-        for (dx in -crownRadius..crownRadius) {
-            for (dz in -crownRadius..crownRadius) {
-                for (dy in -1..crownRadius) {
-                    val dist = dx * dx + dz * dz + dy * dy
-                    if (dist > crownRadius * crownRadius + 1) continue
-                    val p = BlockPosition(x + dx, topY + dy, z + dz)
-                    if (world.getBlock(p) == BlockType.AIR) {
-                        val noise = treeNoise.noise((x + dx) * 0.5, (z + dz) * 0.5)
-                        if (noise > -0.6) {
-                            world.setBlock(BlockType.LEAVES, p, false)
-                        }
+        if (biome == Biome.TUNDRA || biome == Biome.MOUNTAINS) {
+            // Spruce: a tall bare trunk with a cone of leaves.
+            val h = 6 + rnd.nextInt(4)
+            for (dy in 0 until h) put(x, baseY + dy, z, BlockType.WOOD)
+            var radius = 2
+            var y = baseY + h - 1
+            var step = 0
+            while (y >= baseY + 3 && radius >= 1) {
+                for (dx in -radius..radius) {
+                    for (dz in -radius..radius) {
+                        if (abs(dx) == radius && abs(dz) == radius) continue
+                        put(x + dx, y, z + dz, BlockType.LEAVES)
                     }
                 }
+                y -= if (step % 2 == 0) 1 else 2
+                radius = if (step >= 2) 1 else radius
+                step++
+                if (step > 8) break
+            }
+            put(x, baseY + h, z, BlockType.LEAVES)
+            return
+        }
+
+        // Oak: trunk with a round crown on top.
+        val h = when (biome) {
+            Biome.FOREST -> 4 + rnd.nextInt(4)
+            else -> 3 + rnd.nextInt(3)
+        }
+        for (dy in 0 until h) put(x, baseY + dy, z, BlockType.WOOD)
+        val topY = baseY + h
+        val radius = if (biome == Biome.FOREST) 2 else 2
+
+        // Two wide layers, then a small cap.
+        for (layer in -1..0) {
+            for (dx in -radius..radius) {
+                for (dz in -radius..radius) {
+                    if (abs(dx) == radius && abs(dz) == radius && rnd.nextInt(3) == 0) continue
+                    put(x + dx, topY + layer, z + dz, BlockType.LEAVES)
+                }
+            }
+        }
+        for (dx in -1..1) {
+            for (dz in -1..1) {
+                if (abs(dx) == 1 && abs(dz) == 1 && rnd.nextInt(2) == 0) continue
+                put(x + dx, topY + 1, z + dz, BlockType.LEAVES)
+            }
+        }
+        put(x, topY + 2, z, BlockType.LEAVES)
+    }
+
+    // Trees stand on a grid, so a forest never overlaps into one thick wall.
+    // The area is padded by the crown radius: trees from the neighbour chunk
+    // still grow their leaves into this chunk.
+    private fun generateTrees(key: ChunkKey, world: World) {
+        val minX = key.x * world.chunkSize
+        val minZ = key.z * world.chunkSize
+        val maxX = minX + world.chunkSize - 1
+        val maxZ = minZ + world.chunkSize - 1
+        val pad = 3
+        for (x in (minX - pad)..(maxX + pad)) {
+            for (z in (minZ - pad)..(maxZ + pad)) {
+                if (!isTreeAt(x, z)) continue
+                if (nearStructure(x, z)) continue
+                val b = biomeMapper.biomeAt(x, z)
+                if (b == Biome.OCEAN || b == Biome.DESERT) continue
+                val h = surfaceHeight(x, z)
+                if (h <= SEA_LEVEL + 1) continue
+                // Keep trees off the snow cap and off bare rock.
+                val top = topBlock(b, h)
+                if (top != BlockType.GRASS && top != BlockType.DIRT && top != BlockType.SNOW) continue
+                buildTree(x, h + 1, z, world, b, minX, maxX, minZ, maxZ)
             }
         }
     }
@@ -232,13 +347,6 @@ class WorldGenerator(val seed: Int) {
                     val drift = detailNoise.noise(x * 0.11 + 7.0, z * 0.11)
                     if (drift > 0.45 && world.getBlock(BlockPosition(x, h + 1, z)) == BlockType.AIR) {
                         world.setBlock(BlockType.SNOW_BLOCK, BlockPosition(x, h + 1, z), false)
-                    }
-                }
-
-                if (shouldGenerateTree(x, z)) {
-                    // No trees on the beach sand or in the water.
-                    if (b != Biome.OCEAN && b != Biome.DESERT && h > SEA_LEVEL + 1) {
-                        buildTree(x, h + 1, z, world, b)
                     }
                 }
 
@@ -281,7 +389,9 @@ class WorldGenerator(val seed: Int) {
             }
         }
 
+        // Structures first: a tree never overwrites a house or a path.
         generateStructures(key, world)
+        generateTrees(key, world)
         clearSpawnArea(key, world)
     }
 
@@ -358,6 +468,11 @@ class WorldGenerator(val seed: Int) {
         }
         world.setBlock(BlockType.AIR, BlockPosition(x + 1, baseY, z), false)
         world.setBlock(BlockType.AIR, BlockPosition(x + 1, baseY + 1, z), false)
+        // Clear the inside of the house: no leaves or trunks left in the room.
+        for (dx in 0..3) for (dz in 0..3) for (dy in 0..3) {
+            if (dx == 0 || dx == 3 || dz == 0 || dz == 3) continue
+            world.setBlock(BlockType.AIR, BlockPosition(x + dx, baseY + dy, z + dz), false)
+        }
         // A wooden floor inside the house.
         for (dx in 1..2) for (dz in 1..2) {
             world.setBlock(BlockType.PLANKS, BlockPosition(x + dx, baseY, z + dz), false)

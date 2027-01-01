@@ -63,14 +63,11 @@ class MainMenuActivity : Activity() {
                 }
                 val built = menu
                 if (built == null && ready && percent >= 60) {
-                    val rootView = buildMenu()
-                    menu = rootView
-                    setContentView(rootView)
-                    rootView.addView(loading, FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT))
+                    // Build the menu in the background: the splash stays on screen.
+                    menu = buildMenu()
                 } else if (built != null && percent >= 100) {
-                    built.removeView(loading)
+                    // The splash covers the whole screen, so the switch is one step.
+                    setContentView(built)
                     finishMenu()
                     return
                 }
@@ -719,6 +716,7 @@ class MainMenuActivity : Activity() {
     // Show in the menu when a gamepad is connected.
     private fun updateGamepadState() {
         if (!::gamepadView.isInitialized) return
+        GamepadInput.logInputDevices()
         val connected = GamepadInput.hasConnectedGamepad()
         gamepadView.visibility = if (connected) View.VISIBLE else View.GONE
         if (connected) gamepadView.text = T.t("🎮 Геймпад подключён")

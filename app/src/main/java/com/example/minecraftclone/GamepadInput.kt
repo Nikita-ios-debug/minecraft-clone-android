@@ -1,5 +1,6 @@
 package com.example.minecraftclone
 
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -129,8 +130,56 @@ class GamepadInput {
                 event.isFromSource(InputDevice.SOURCE_JOYSTICK)
 
         // True when a connected input device is a gamepad or a joystick.
-        fun isGamepadDevice(device: InputDevice): Boolean =
-            (device.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) != 0
+        // Some phones list a virtual device with the gamepad source: skip virtual
+        // devices. A real gamepad has A/B/X/Y keys, or a stick, or a d-pad.
+        fun isGamepadDevice(device: InputDevice): Boolean {
+            if (device.id < 0 || device.isVirtual) return false
+            val padSource = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
+            if ((device.sources and padSource) == 0) return false
+            if (device.hasKeys(
+                    KeyEvent.KEYCODE_BUTTON_A,
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_BUTTON_X,
+                    KeyEvent.KEYCODE_BUTTON_Y,
+                    KeyEvent.KEYCODE_BUTTON_1,
+                    KeyEvent.KEYCODE_BUTTON_2
+                ).any { it }) return true
+            val hasStick = device.motionRanges.any {
+                it.source and padSource != 0 && (
+                    it.axis == MotionEvent.AXIS_X || it.axis == MotionEvent.AXIS_Y ||
+                        it.axis == MotionEvent.AXIS_RX || it.axis == MotionEvent.AXIS_RY ||
+                        it.axis == MotionEvent.AXIS_Z || it.axis == MotionEvent.AXIS_RZ)
+            }
+            if (hasStick) return true
+            return device.hasKeys(
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT
+            ).any { it }
+        }
+
+        // Short log of all input devices, to check on a phone with:
+        // adb logcat -s BlockCraftInput
+        fun logInputDevices() {
+            for (id in InputDevice.getDeviceIds()) {
+                val d = InputDevice.getDevice(id) ?: continue
+                val padKeys = intArrayOf(
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                    KeyEvent.KEYCODE_BUTTON_1, KeyEvent.KEYCODE_BUTTON_2
+                ).count { d.hasKeys(it)[0] }
+                val dpad = d.hasKeys(
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT
+                ).any { it }
+                Log.i(TAG, "id=$id name=${d.name} virtual=${d.isVirtual} " +
+                    "sources=0x${Integer.toHexString(d.sources)} padKeys=$padKeys " +
+                    "dpad=$dpad axes=${d.motionRanges.size} gamepad=${isGamepadDevice(d)}")
+            }
+        }
+
+        const val TAG = "BlockCraftInput"
 
         // Check the devices connected now: true when at least one gamepad is on.
         fun hasConnectedGamepad(): Boolean {

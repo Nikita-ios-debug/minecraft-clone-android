@@ -387,7 +387,7 @@ class MainActivity : Activity() {
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         // A mouse in the game captures the pointer: the cursor hides and the view turns.
         if (KeyboardMouseInput.isMouse(event)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !pauseOverlay.isPaused) captureMouse()
+            if (!pauseOverlay.isPaused) captureMouse()
             return true
         }
         if (GamepadInput.isGamepad(event)) {
@@ -411,10 +411,16 @@ class MainActivity : Activity() {
         val down = event.action == KeyEvent.ACTION_DOWN
         val up = event.action == KeyEvent.ACTION_UP
         if (!down && !up) return false
-        // On the pause screen the keys must not hit the game.
-        if (pauseOverlay.isPaused) return false
         val code = event.keyCode
         val first = event.repeatCount == 0
+        // On the pause screen the keys must not hit the game. Escape closes the pause.
+        if (pauseOverlay.isPaused) {
+            if (code == KeyEvent.KEYCODE_ESCAPE && down && first) {
+                togglePause()
+                return true
+            }
+            return false
+        }
         if (keyboardMouse.setKey(code, down)) return true
         return when (code) {
             KeyEvent.KEYCODE_SPACE -> {
@@ -458,23 +464,28 @@ class MainActivity : Activity() {
     }
 
     private fun captureMouse() {
-        if (pointerCaptured || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         try {
+            // Check the real state: the first request can fail before the window has focus.
+            if (surfaceView.hasPointerCapture()) {
+                pointerCaptured = true
+                return
+            }
             surfaceView.requestFocus()
             surfaceView.requestPointerCapture()
-            pointerCaptured = true
+            pointerCaptured = surfaceView.hasPointerCapture()
         } catch (_: Exception) {
             pointerCaptured = false
         }
     }
 
     private fun releaseMouse() {
-        if (!pointerCaptured || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        pointerCaptured = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !::surfaceView.isInitialized) return
         try {
-            surfaceView.releasePointerCapture()
+            if (surfaceView.hasPointerCapture()) surfaceView.releasePointerCapture()
         } catch (_: Exception) {
         }
-        pointerCaptured = false
     }
 
     private fun handleGamepadKey(event: KeyEvent): Boolean {
@@ -589,6 +600,7 @@ class MainActivity : Activity() {
 
     // Check the gamepad connection again and show a message when it changed.
     private fun checkGamepadConnection() {
+        GamepadInput.logInputDevices()
         val connected = GamepadInput.hasConnectedGamepad()
         if (connected == gamepadConnected) return
         gamepadConnected = connected
