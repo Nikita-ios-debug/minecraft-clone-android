@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.minecraftclone"
         minSdk = 21
         targetSdk = 35
-        versionCode = 6
-        versionName = "6.0"
+        versionCode = 21
+        versionName = "13.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
@@ -34,9 +34,14 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

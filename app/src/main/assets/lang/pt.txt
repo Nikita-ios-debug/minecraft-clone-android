@@ -1,0 +1,281 @@
+# Português
+   ✔ в руке	   ✔ na mão
+FPS {}   {} м	FPS {}   {} m
+{}   (есть: {})	{}   (tem: {})
+{}   (есть: {}, готово: {})	{}   (tem: {}, pronto: {})
+{}  {}   день {}   {}	{}  {}   dia {}   {}
+{} мин	{} min
+{} сломалась	{} quebrou
+{} чанков	{} chunks
+Авто-прыжок на ступеньку	Salto automático em degraus
+Автор: Nikita-ios-debug	Autor: Nikita-ios-debug
+Автосохранение каждые 30 секунд	Salvamento automático a cada 30 segundos
+Алекс	Alex
+Алмаз	Diamante
+Бег	Correr
+Белая шерсть	Lã branca
+Биом: 	Bioma: 
+Булыжник	Pedregulho
+В	L
+В руке: {}	Na mão: {}
+ВОКСЕЛЬНАЯ ПЕСОЧНИЦА	CAIXA DE AREIA VOXEL
+Вернуться	Voltar
+Вернуться на точку спавна?	Voltar ao ponto de início?
+Вибрация при разрушении блока	Vibração ao quebrar um bloco
+Вода	Água
+Воздух	Ar
+Воксельная песочница на Kotlin и OpenGL ES.	Mundo voxel em Kotlin e OpenGL ES.
+Время: 	Hora: 
+Все	Todos
+Все блоки	Todos os blocos
+Вулканический камень	Pedra vulcânica
+Вы погибли. Возврат на спавн.	Você morreu. De volta ao início.
+Высокое	Alta
+ГРАФИКА	GRÁFICOS
+Глина	Argila
+Горы	Montanhas
+Готово	Pronto
+Готово: {}	Pronto: {}
+Гравий	Cascalho
+Графика: низкая	Gráficos: baixo
+Графика: средняя	Gráficos: médio
+Громкость звука	Volume do som
+Громкость музыки	Volume da música
+Дальность прорисовки	Distância de desenho
+Декор	Decoração
+Дерево	Madeira
+Деревянная кирка	Picareta de madeira
+Деревянная лопата	Pá de madeira
+Деревянный топор	Machado de madeira
+Длина суток	Duração do dia
+Доски	Tábuas
+Дёрн	Gramado
+Железная кирка	Picareta de ferro
+Железная лопата	Pá de ferro
+Железный слиток	Barra de ferro
+Железный топор	Machado de ferro
+Железо	Ferro
+Жёлтая шерсть	Lã amarela
+З	O
+ЗВУК	SOM
+Загрузка мира…	Carregando mundo…
+Закрыть	Fechar
+Звук	Som
+Земля	Terra
+Золото	Ouro
+Золотой слиток	Barra de ouro
+Зомби	Zumbi
+Игрок	Jogador
+Игрок: {}	Jogador: {}
+Инвертировать обзор по вертикали	Inverter a visão vertical
+Инстр.	Ferr.
+Инструментов нет. Сделайте их в крафте: 3 доски или 3 булыжника.	Sem ferramentas. Faça na criação: 3 tábuas ou 3 pedregulhos.
+Инструменты	Ferramentas
+Как тебя зовут?	Qual é o seu nome?
+Кактус	Cacto
+Каменная кирка	Picareta de pedra
+Каменная лопата	Pá de pedra
+Каменный кирпич	Tijolo de pedra
+Каменный топор	Machado de pedra
+Камень	Pedra
+Кирпич	Tijolo
+Книжная полка	Estante
+Координаты: 	Coordenadas: 
+Копия мира сохранена	Cópia do mundo salva
+Коренная порода	Rocha mãe
+Красная шерсть	Lã vermelha
+Крафт	Criar
+Крипер	Creeper
+Лес	Floresta
+Листва	Folhas
+Лёд	Gelo
+МИР И ЭКРАН	MUNDO E ECRÃ
+Материалы	Materiais
+Мир	Mundo
+Мир 1	Mundo 1
+Мир {}	Mundo {}
+Мир ещё не готов	O mundo ainda não está pronto
+Мир не загрузился	O mundo não carregou
+Мир сброшен	Mundo reiniciado
+Мир сохранён	Mundo salvo
+Мир удалён	Mundo apagado
+Мир: 	Mundo: 
+Мир: {}	Mundo: {}
+Мир: {}  •  {}  •  день {}  •  сид {}\nРежим: {}  •  FPS {}	Mundo: {}  •  {}  •  dia {}  •  semente {}\nModo: {}  •  FPS {}
+Миров на устройстве: {}	Mundos no aparelho: {}
+Миров пока нет. Нажми «＋ Новый мир».	Sem mundos. Toque em "＋ Novo mundo".
+Мшистый булыжник	Pedregulho com musgo
+Мшистый камень	Pedra com musgo
+На спавн	Ao início
+Наведите прицел на печь	Mire em um forno
+Нажми «Назад» ещё раз, чтобы выйти	Pressione Voltar de novo para sair
+Нажмите на блок: он встанет в выбранный слот внизу.	Toque num bloco: ele vai para o espaço escolhido abaixo.
+Название мира	Nome do mundo
+Наковальня	Bigorna
+Настройки сброшены	Configurações redefinidas
+Не хватает: {}	Falta: {}
+Низкое	Baixa
+Ниндзя	Ninja
+Ничего не найдено	Nada encontrado
+Новый мир	Novo mundo
+Ночные враги (зомби)	Inimigos da noite (zumbis)
+Обсидиан	Obsidiana
+Океан	Oceano
+Отмена	Cancelar
+Отправить лог	Enviar registro
+ПАУЗА	PAUSA
+Пауза	Pausa
+Переименовать мир	Renomear mundo
+Песок	Areia
+Песчаник	Arenito
+Печь	Forno
+Печь работает без топлива. Слитки нужны для железных инструментов.	O forno não precisa de combustível. Barras servem para ferramentas de ferro.
+Поиск по названию	Buscar por nome
+Пока нечего копировать	Ainda não há nada para copiar
+Показывать FPS	Mostrar FPS
+Показывать информацию	Mostrar informações
+Показывать координаты	Mostrar coordenadas
+Понятно	Entendi
+Поставил {}   сломал {}	Colocou {}   quebrou {}
+Поставить блок	Colocar bloco
+Поставлено блоков: 	Blocos colocados: 
+Постройка	Construção
+Правила	Regras
+Предел этого телефона: {} чанков	Limite deste aparelho: {} chunks
+Пройдено: 	Percorrido: 
+Прыжок	Pular
+Пустыня	Deserto
+Равнины	Planícies
+Резной камень	Pedra entalhada
+Робот	Robô
+С	N
+СВ	NE
+СЗ	NO
+Сброс мира	Reiniciar mundo
+Сбросить	Reiniciar
+Свои текстуры блоков, звуки, крафт, животные,\nсмена дня и ночи, сохранение миров.	Texturas próprias, sons, criação, animais,\ndia e noite, salvamento de mundos.
+Сид (необязательно, число)	Semente (opcional, número)
+Сид: 	Semente: 
+Синяя шерсть	Lã azul
+Скелет	Esqueleto
+Сломано блоков: 	Blocos quebrados: 
+Сломать блок	Quebrar bloco
+Снег	Neve
+Снежный блок	Bloco de neve
+Сноп сена	Fardo de feno
+Создать	Criar
+Сохранить	Salvar
+Среднее	Média
+Стекло	Vidro
+Стив	Steve
+Твой ник	Seu apelido
+Творческий режим	Modo criativo
+Творческий режим (блоки не тратятся)	Modo criativo (blocos não acabam)
+Трава	Grama
+Трава высокая	Grama alta
+Тундра	Tundra
+УПРАВЛЕНИЕ	CONTROLES
+Убрать инструмент	Guardar ferramenta
+Угол обзора	Campo de visão
+Уголь	Carvão
+Удалить	Apagar
+Удалить мир	Apagar mundo
+Удалить мир «{}» вместе с постройками? Это нельзя отменить.	Apagar o mundo "{}" com as construções? Não dá para desfazer.
+Удалить постройки в мире «{}»? Мир будет сгенерирован заново.	Apagar construções do mundo "{}"? O mundo será gerado de novo.
+Ультра	Ultra
+Управление	Controles
+Факел	Tocha
+Цветок	Flor
+Цель: {}	Alvo: {}
+Частота кадров: 120	Quadros por segundo: 120
+Частота кадров: 60	Quadros por segundo: 60
+Частота кадров: без ограничений	Quadros por segundo: sem limite
+Чувствительность обзора	Sensibilidade da visão
+Чувствительность стика движения	Sensibilidade do analógico de movimento
+Чёрная шерсть	Lã preta
+Ю	S
+ЮВ	SE
+ЮЗ	SO
+ЯЗЫК	IDIOMA
+выживание	sobrevivência
+дальность {}	distância {}
+звук вкл	som ligado
+звук выкл	som desligado
+как в качестве	como na qualidade
+м/с	m/s
+неизвестная ошибка	erro desconhecido
+прочность {}/{}	durabilidade {}/{}
+сид {}  ·  правок {}  ·  {} КБ	semente {}  ·  edições {}  ·  {} KB
+творческий	criativo
+• Вода замедляет и даёт плыть вверх.	• A água desacelera e deixa nadar para cima.
+• Днём животные убегают, ночью выходят зомби.	• De dia os animais fogem, à noite saem zumbis.
+• Коренную породу сломать нельзя.	• A rocha mãe não pode ser quebrada.
+• Левый джойстик — ходьба.	• Analógico esquerdo — andar.
+• Мир сохраняется сам каждые 30 секунд.	• O mundo salva sozinho a cada 30 segundos.
+• Правый джойстик — обзор.	• Analógico direito — olhar.
+• Смену языка и чувствительность стиков ищи в настройках.	• Idioma e sensibilidade estão nas configurações.
+• Творческий режим в настройках: блоки не тратятся.	• Modo criativo nas configurações: blocos não acabam.
+• ⛏ — держи, чтобы сломать блок.	• ⛏ — segure para quebrar um bloco.
+• ⤒ — прыжок, в воде — плыть вверх.	• ⤒ — pular, na água nadar para cima.
+• 🏃 — бег (работает при движении вперёд).	• 🏃 — correr (funciona indo para frente).
+• 🏠 — на спавн, ☰ — пауза и настройки.	• 🏠 — ao início, ☰ — pausa e configurações.
+• 🔨 — крафт, 🛠 — инструменты, 🔥 — печь.	• 🔨 — criar, 🛠 — ferramentas, 🔥 — forno.
+• 🧱 — поставить выбранный блок.	• 🧱 — colocar o bloco escolhido.
+ℹ  Об игре	ℹ  Sobre o jogo
+ℹ Об игре	ℹ Sobre o jogo
+↺  Сбросить настройки	↺  Redefinir configurações
+▶  Играть	▶  Jogar
+▶  Продолжить	▶  Continuar
+⚙  Настройки	⚙  Configurações
+⚙ Настройки	⚙ Configurações
+✏  Переименовать	✏  Renomear
+✕  Выход	✕  Sair
+❓  Помощь	❓  Ajuda
+❓ Управление	❓ Controles
+＋ Новый мир	＋ Novo mundo
+🌍  Миры	🌍  Mundos
+🌍 Миры	🌍 Mundos
+🌐 Язык	🌐 Idioma
+🌧  дождь	🌧  chuva
+🎨  Скин	🎨  Visual
+🎨  Скин: {}	🎨  Visual: {}
+🎨 Выбор скина	🎨 Escolher visual
+🏠  На спавн	🏠  Ao início
+🏠 На спавн	🏠 Ao início
+💾  Сохранить	💾  Salvar
+💾  Сохранить копию	💾  Salvar cópia
+💾 сохранено	💾 salvo
+📄  Отправить лог	📄  Enviar registro
+📊  Статистика	📊  Estatísticas
+📊 Статистика	📊 Estatísticas
+🔥 Печь	🔥 Forno
+🔨 Крафт	🔨 Criar
+🗑  Удалить мир	🗑  Apagar mundo
+🚪  В меню	🚪  Ao menu
+🛠 Инструменты	🛠 Ferramentas
+🧱 Все блоки	🧱 Todos os blocos
+ИГРОК	JOGADOR
+Ник сохранён	Apelido salvo
+• Геймпад: левый стик — ходьба, правый — обзор.	• Controle: analógico esquerdo — andar, direito — olhar.
+• Геймпад: A — прыжок, X или LT — сломать, B или RT — поставить.	• Controle: A — pular, X ou LT — quebrar, B ou RT — colocar.
+• Геймпад: Y или L3 — бег, L1/R1 — выбор блока, Start — пауза.	• Controle: Y ou L3 — correr, L1/R1 — escolher bloco, Start — pausa.
+ГЕЙМПАД	CONTROLE
+Чувствительность стика геймпада	Sensibilidade do analógico do controle
+Чувствительность обзора геймпада	Sensibilidade da visão do controle
+🎮 Геймпад подключён	🎮 Controle conectado
+🎮 Геймпад отключён	🎮 Controle desconectado
+
+ИГРА	JOGO
+🖼  Миры ({})	🖼  Mundos ({})
+Создать мир	Criar mundo
+Здесь миров нет... пока!	Nenhum mundo aqui... ainda!
+Создайте мир с нуля кнопкой «Создать мир».	Crie um mundo do zero com o botão "Criar mundo".
+🔄  Сбросить мир	🔄  Reiniciar mundo
+ЭЛЕМЕНТЫ УПРАВЛЕНИЯ	CONTROLES
+👆  Касание	👆  Toque
+🎮  Геймпад	🎮  Controle
+⌨  Клавиатура и мышь	⌨  Teclado e mouse
+Касание	Toque
+Геймпад	Controle
+Чувствительность мыши	Sensibilidade do mouse
+WASD — движение, пробел — прыжок, Shift — бег, мышь — обзор, ЛКМ — сломать, ПКМ — поставить.	WASD — mover, Espaço — pular, Shift — correr, mouse — olhar, botão esquerdo — quebrar, botão direito — colocar.

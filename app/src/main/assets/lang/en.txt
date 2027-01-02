@@ -1,0 +1,282 @@
+# English UI translation. Key is the Russian original, value is English.
+# Lines with \n keep the line break in the game.
+   ✔ в руке	   ✔ in hand
+FPS {}   {} м	FPS {}   {} m
+{}   (есть: {})	{}   (have: {})
+{}   (есть: {}, готово: {})	{}   (have: {}, made: {})
+{}  {}   день {}   {}	{}  {}   day {}   {}
+{} мин	{} min
+{} сломалась	{} broke
+{} чанков	{} chunks
+Авто-прыжок на ступеньку	Auto-jump up a step
+Автор: Nikita-ios-debug	Author: Nikita-ios-debug
+Автосохранение каждые 30 секунд	Auto-save every 30 seconds
+Алекс	Alex
+Алмаз	Diamond
+Бег	Run
+Белая шерсть	White wool
+Биом: 	Biome: 
+Булыжник	Cobblestone
+В	E
+В руке: {}	In hand: {}
+ВОКСЕЛЬНАЯ ПЕСОЧНИЦА	VOXEL SANDBOX
+Вернуться	Return
+Вернуться на точку спавна?	Return to the spawn point?
+Вибрация при разрушении блока	Vibration when a block breaks
+Вода	Water
+Воздух	Air
+Воксельная песочница на Kotlin и OpenGL ES.	A voxel sandbox on Kotlin and OpenGL ES.
+Время: 	Time: 
+Все	All
+Все блоки	All blocks
+Вулканический камень	Volcanic stone
+Вы погибли. Возврат на спавн.	You died. Back to spawn.
+Высокое	High
+ГРАФИКА	GRAPHICS
+Глина	Clay
+Горы	Mountains
+Готово	Done
+Готово: {}	Done: {}
+Гравий	Gravel
+Графика: низкая	Graphics: low
+Графика: средняя	Graphics: medium
+Громкость звука	Sound volume
+Громкость музыки	Music volume
+Дальность прорисовки	Render distance
+Декор	Decor
+Дерево	Wood
+Деревянная кирка	Wooden pickaxe
+Деревянная лопата	Wooden shovel
+Деревянный топор	Wooden axe
+Длина суток	Day length
+Доски	Planks
+Дёрн	Turf
+Железная кирка	Iron pickaxe
+Железная лопата	Iron shovel
+Железный слиток	Iron ingot
+Железный топор	Iron axe
+Железо	Iron
+Жёлтая шерсть	Yellow wool
+З	W
+ЗВУК	SOUND
+Загрузка мира…	Loading world…
+Закрыть	Close
+Звук	Sound
+Земля	Dirt
+Золото	Gold
+Золотой слиток	Gold ingot
+Зомби	Zombie
+Игрок	Player
+Игрок: {}	Player: {}
+Инвертировать обзор по вертикали	Invert vertical look
+Инстр.	Tools
+Инструментов нет. Сделайте их в крафте: 3 доски или 3 булыжника.	No tools. Craft them: 3 planks or 3 cobblestone.
+Инструменты	Tools
+Как тебя зовут?	What is your name?
+Кактус	Cactus
+Каменная кирка	Stone pickaxe
+Каменная лопата	Stone shovel
+Каменный кирпич	Stone brick
+Каменный топор	Stone axe
+Камень	Stone
+Кирпич	Brick
+Книжная полка	Bookshelf
+Координаты: 	Coordinates: 
+Копия мира сохранена	World copy saved
+Коренная порода	Bedrock
+Красная шерсть	Red wool
+Крафт	Craft
+Крипер	Creeper
+Лес	Forest
+Листва	Leaves
+Лёд	Ice
+МИР И ЭКРАН	WORLD AND SCREEN
+Материалы	Materials
+Мир	World
+Мир 1	World 1
+Мир {}	World {}
+Мир ещё не готов	World is not ready yet
+Мир не загрузился	World failed to load
+Мир сброшен	World reset
+Мир сохранён	World saved
+Мир удалён	World deleted
+Мир: 	World: 
+Мир: {}	World: {}
+Мир: {}  •  {}  •  день {}  •  сид {}\nРежим: {}  •  FPS {}	World: {}  •  {}  •  day {}  •  seed {}\nMode: {}  •  FPS {}
+Миров на устройстве: {}	Worlds on this device: {}
+Миров пока нет. Нажми «＋ Новый мир».	No worlds yet. Tap "＋ New world".
+Мшистый булыжник	Mossy cobblestone
+Мшистый камень	Mossy stone
+На спавн	To spawn
+Наведите прицел на печь	Aim at a furnace
+Нажми «Назад» ещё раз, чтобы выйти	Press Back again to exit
+Нажмите на блок: он встанет в выбранный слот внизу.	Tap a block: it goes into the selected slot below.
+Название мира	World name
+Наковальня	Anvil
+Настройки сброшены	Settings reset
+Не хватает: {}	Not enough: {}
+Низкое	Low
+Ниндзя	Ninja
+Ничего не найдено	Nothing found
+Новый мир	New world
+Ночные враги (зомби)	Night enemies (zombies)
+Обсидиан	Obsidian
+Океан	Ocean
+Отмена	Cancel
+Отправить лог	Send log
+ПАУЗА	PAUSED
+Пауза	Pause
+Переименовать мир	Rename world
+Песок	Sand
+Песчаник	Sandstone
+Печь	Furnace
+Печь работает без топлива. Слитки нужны для железных инструментов.	The furnace needs no fuel. Ingots make iron tools.
+Поиск по названию	Search by name
+Пока нечего копировать	Nothing to copy yet
+Показывать FPS	Show FPS
+Показывать информацию	Show info
+Показывать координаты	Show coordinates
+Понятно	Got it
+Поставил {}   сломал {}	Placed {}   broke {}
+Поставить блок	Place block
+Поставлено блоков: 	Blocks placed: 
+Постройка	Building
+Правила	Rules
+Предел этого телефона: {} чанков	This phone's limit: {} chunks
+Пройдено: 	Distance: 
+Прыжок	Jump
+Пустыня	Desert
+Равнины	Plains
+Резной камень	Carved stone
+Робот	Robot
+С	N
+СВ	NE
+СЗ	NW
+Сброс мира	Reset world
+Сбросить	Reset
+Свои текстуры блоков, звуки, крафт, животные,\nсмена дня и ночи, сохранение миров.	Own block textures, sounds, crafting, animals,\nday and night, world saving.
+Сид (необязательно, число)	Seed (optional, number)
+Сид: 	Seed: 
+Синяя шерсть	Blue wool
+Скелет	Skeleton
+Сломано блоков: 	Blocks broken: 
+Сломать блок	Break block
+Снег	Snow
+Снежный блок	Snow block
+Сноп сена	Hay bale
+Создать	Create
+Сохранить	Save
+Среднее	Medium
+Стекло	Glass
+Стив	Steve
+Твой ник	Your nickname
+Творческий режим	Creative mode
+Творческий режим (блоки не тратятся)	Creative mode (blocks are not used up)
+Трава	Grass
+Трава высокая	Tall grass
+Тундра	Tundra
+УПРАВЛЕНИЕ	CONTROLS
+Убрать инструмент	Put tool away
+Угол обзора	Field of view
+Уголь	Coal
+Удалить	Delete
+Удалить мир	Delete world
+Удалить мир «{}» вместе с постройками? Это нельзя отменить.	Delete world "{}" with all builds? This cannot be undone.
+Удалить постройки в мире «{}»? Мир будет сгенерирован заново.	Delete builds in world "{}"? The world will be generated again.
+Ультра	Ultra
+Управление	Controls
+Факел	Torch
+Цветок	Flower
+Цель: {}	Target: {}
+Частота кадров: 120	Frame rate: 120
+Частота кадров: 60	Frame rate: 60
+Частота кадров: без ограничений	Frame rate: unlimited
+Чувствительность обзора	Look sensitivity
+Чувствительность стика движения	Move stick sensitivity
+Чёрная шерсть	Black wool
+Ю	S
+ЮВ	SE
+ЮЗ	SW
+ЯЗЫК	LANGUAGE
+выживание	survival
+дальность {}	distance {}
+звук вкл	sound on
+звук выкл	sound off
+как в качестве	same as quality
+м/с	m/s
+неизвестная ошибка	unknown error
+прочность {}/{}	durability {}/{}
+сид {}  ·  правок {}  ·  {} КБ	seed {}  ·  edits {}  ·  {} KB
+творческий	creative
+• Вода замедляет и даёт плыть вверх.	• Water slows you down and lets you swim up.
+• Днём животные убегают, ночью выходят зомби.	• Animals run away by day, zombies come out at night.
+• Коренную породу сломать нельзя.	• Bedrock cannot be broken.
+• Левый джойстик — ходьба.	• Left stick — walk.
+• Мир сохраняется сам каждые 30 секунд.	• The world saves itself every 30 seconds.
+• Правый джойстик — обзор.	• Right stick — look around.
+• Смену языка и чувствительность стиков ищи в настройках.	• Language and stick sensitivity are in Settings.
+• Творческий режим в настройках: блоки не тратятся.	• Creative mode in Settings: blocks are not used up.
+• ⛏ — держи, чтобы сломать блок.	• ⛏ — hold to break a block.
+• ⤒ — прыжок, в воде — плыть вверх.	• ⤒ — jump, swim up in water.
+• 🏃 — бег (работает при движении вперёд).	• 🏃 — run (works when moving forward).
+• 🏠 — на спавн, ☰ — пауза и настройки.	• 🏠 — to spawn, ☰ — pause and settings.
+• 🔨 — крафт, 🛠 — инструменты, 🔥 — печь.	• 🔨 — craft, 🛠 — tools, 🔥 — furnace.
+• 🧱 — поставить выбранный блок.	• 🧱 — place the selected block.
+ℹ  Об игре	ℹ  About
+ℹ Об игре	ℹ About
+↺  Сбросить настройки	↺  Reset settings
+▶  Играть	▶  Play
+▶  Продолжить	▶  Resume
+⚙  Настройки	⚙  Settings
+⚙ Настройки	⚙ Settings
+✏  Переименовать	✏  Rename
+✕  Выход	✕  Exit
+❓  Помощь	❓  Help
+❓ Управление	❓ Controls
+＋ Новый мир	＋ New world
+🌍  Миры	🌍  Worlds
+🌍 Миры	🌍 Worlds
+🌐 Язык	🌐 Language
+🌧  дождь	🌧  rain
+🎨  Скин	🎨  Skin
+🎨  Скин: {}	🎨  Skin: {}
+🎨 Выбор скина	🎨 Choose skin
+🏠  На спавн	🏠  To spawn
+🏠 На спавн	🏠 To spawn
+💾  Сохранить	💾  Save
+💾  Сохранить копию	💾  Save a copy
+💾 сохранено	💾 saved
+📄  Отправить лог	📄  Send log
+📊  Статистика	📊  Stats
+📊 Статистика	📊 Stats
+🔥 Печь	🔥 Furnace
+🔨 Крафт	🔨 Craft
+🗑  Удалить мир	🗑  Delete world
+🚪  В меню	🚪  To menu
+🛠 Инструменты	🛠 Tools
+🧱 Все блоки	🧱 All blocks
+ИГРОК	PLAYER
+Ник сохранён	Nickname saved
+• Геймпад: левый стик — ходьба, правый — обзор.	• Геймпад: левый стик — ходьба, правый — обзор.
+• Геймпад: A — прыжок, X или LT — сломать, B или RT — поставить.	• Геймпад: A — прыжок, X или LT — сломать, B или RT — поставить.
+• Геймпад: Y или L3 — бег, L1/R1 — выбор блока, Start — пауза.	• Геймпад: Y или L3 — бег, L1/R1 — выбор блока, Start — пауза.
+ГЕЙМПАД	GAMEPAD
+Чувствительность стика геймпада	Gamepad stick sensitivity
+Чувствительность обзора геймпада	Gamepad look sensitivity
+🎮 Геймпад подключён	🎮 Gamepad connected
+🎮 Геймпад отключён	🎮 Gamepad disconnected
+
+ИГРА	GAME
+🖼  Миры ({})	🖼  Worlds ({})
+Создать мир	Create world
+Здесь миров нет... пока!	No worlds here... yet!
+Создайте мир с нуля кнопкой «Создать мир».	Create a world from scratch with the "Create world" button.
+🔄  Сбросить мир	🔄  Reset world
+ЭЛЕМЕНТЫ УПРАВЛЕНИЯ	CONTROLS
+👆  Касание	👆  Touch
+🎮  Геймпад	🎮  Gamepad
+⌨  Клавиатура и мышь	⌨  Keyboard and mouse
+Касание	Touch
+Геймпад	Gamepad
+Чувствительность мыши	Mouse sensitivity
+WASD — движение, пробел — прыжок, Shift — бег, мышь — обзор, ЛКМ — сломать, ПКМ — поставить.	WASD — move, Space — jump, Shift — run, mouse — look, LMB — break, RMB — place.
