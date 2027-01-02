@@ -79,6 +79,42 @@ enum class BlockType(val id: Int, private val nameRu: String) {
         get() = this == AIR || this == WATER || this == GLASS ||
                 this == LEAVES || this == TALL_GRASS || this == FLOWER || this == TORCH
 
+    // PBR material: roughness 0 is a mirror, 1 is fully dull.
+    val roughness: Float
+        get() = when (this) {
+            WATER -> 0.05f
+            ICE -> 0.08f
+            GLASS -> 0.12f
+            OBSIDIAN -> 0.2f
+            DIAMOND, GOLD -> 0.32f
+            ANVIL -> 0.4f
+            IRON -> 0.45f
+            COAL -> 0.72f
+            SAND, SANDSTONE, SNOW, SNOW_BLOCK -> 0.9f
+            WOOL_WHITE, WOOL_RED, WOOL_BLUE, WOOL_YELLOW, WOOL_BLACK -> 0.95f
+            LEAVES, TALL_GRASS, FLOWER, HAY -> 0.86f
+            else -> 0.8f
+        }
+
+    // PBR material: 0 is a plain insulator, 1 is a bare metal.
+    val metalness: Float
+        get() = when (this) {
+            ANVIL -> 0.6f
+            GOLD -> 0.5f
+            IRON -> 0.35f
+            DIAMOND -> 0.2f
+            else -> 0f
+        }
+
+    // Bright parts that glow on their own and feed the bloom pass.
+    val emissive: Float
+        get() = when (this) {
+            TORCH -> 1f
+            FURNACE -> 0.25f
+            DIAMOND -> 0.15f
+            else -> 0f
+        }
+
     fun baseColor(): Int = when (this) {
         AIR -> Color.TRANSPARENT
         GRASS -> Color.rgb(76, 175, 80)

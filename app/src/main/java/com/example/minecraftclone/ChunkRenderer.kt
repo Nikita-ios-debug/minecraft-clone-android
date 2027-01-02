@@ -150,7 +150,11 @@ class ChunkRenderer(private val world: World, private val context: Context) {
             x2: Float, y2: Float, z2: Float,
             x3: Float, y3: Float, z3: Float,
             nx: Float, ny: Float, nz: Float,
-            flip: Boolean = false
+            flip: Boolean = false,
+            u0: Float = 0f,
+            u1: Float = 1f,
+            vTop: Float = 0f,
+            vBottom: Float = 1f
         ) {
             var v = vertCount * FLOATS_PER_VERTEX
             if (v + 4 * FLOATS_PER_VERTEX > verts.size) verts = verts.copyOf(verts.size * 2)
@@ -160,10 +164,10 @@ class ChunkRenderer(private val world: World, private val context: Context) {
                 verts[v++] = nx; verts[v++] = ny; verts[v++] = nz
                 verts[v++] = u; verts[v++] = vv
             }
-            vertex(x0, y0, z0, 0f, 1f)
-            vertex(x1, y1, z1, 1f, 1f)
-            vertex(x2, y2, z2, 1f, 0f)
-            vertex(x3, y3, z3, 0f, 0f)
+            vertex(x0, y0, z0, u0, vBottom)
+            vertex(x1, y1, z1, u1, vBottom)
+            vertex(x2, y2, z2, u1, vTop)
+            vertex(x3, y3, z3, u0, vTop)
             vertCount += 4
 
             var i = idxCount
@@ -204,6 +208,15 @@ class ChunkRenderer(private val world: World, private val context: Context) {
             val cz = p.z.toFloat()
             val h = 0.5f
 
+            // A torch is a small stick with a flame, not a full block.
+            if (type == BlockType.TORCH) {
+                val tex = TexturePack.cachedName(type, 0)
+                val typeBuilders = builders.getOrPut(type.id) { LinkedHashMap() }
+                val builder = typeBuilders.getOrPut(tex) { MeshBuilder(type, tex) }
+                addTorch(builder, cx, cy, cz)
+                continue
+            }
+
             for (face in 0 until 6) {
                 val nx = when (face) { 0 -> 1; 1 -> -1; else -> 0 }
                 val ny = when (face) { 2 -> 1; 3 -> -1; else -> 0 }
@@ -240,6 +253,37 @@ class ChunkRenderer(private val world: World, private val context: Context) {
         return meshes
     }
 
+    // Torch: a thin wooden stick at the bottom with a small flame on top.
+    // The UV windows pick the stick and flame parts of the 16 x 16 torch picture.
+    private fun addTorch(b: MeshBuilder, cx: Float, cy: Float, cz: Float) {
+        val bottom = cy - 0.5f
+        val stickHalf = 0.0625f
+        val stickTop = cy + 0.125f
+        val flameHalf = 0.09375f
+        val flameBottom = cy + 0.0625f
+        val flameTop = cy + 0.375f
+
+        fun sides(h: Float, y0: Float, y1: Float, u0: Float, u1: Float, vt: Float, vb: Float) {
+            b.addQuad(cx + h, y0, cz - h, cx + h, y0, cz + h,
+                cx + h, y1, cz + h, cx + h, y1, cz - h, 1f, 0f, 0f, true, u0, u1, vt, vb)
+            b.addQuad(cx - h, y0, cz + h, cx - h, y0, cz - h,
+                cx - h, y1, cz - h, cx - h, y1, cz + h, -1f, 0f, 0f, true, u0, u1, vt, vb)
+            b.addQuad(cx + h, y0, cz + h, cx - h, y0, cz + h,
+                cx - h, y1, cz + h, cx + h, y1, cz + h, 0f, 0f, 1f, true, u0, u1, vt, vb)
+            b.addQuad(cx - h, y0, cz - h, cx + h, y0, cz - h,
+                cx + h, y1, cz - h, cx - h, y1, cz - h, 0f, 0f, -1f, true, u0, u1, vt, vb)
+        }
+
+        // Stick: picture columns 7..9, rows 8..16.
+        sides(stickHalf, bottom, stickTop, 7f / 16f, 9f / 16f, 8f / 16f, 1f)
+        // Flame: picture columns 6..10, rows 2..8. The alpha cutout shapes the tip.
+        sides(flameHalf, flameBottom, flameTop, 6f / 16f, 10f / 16f, 2f / 16f, 8f / 16f)
+        // Flame top: bright yellow middle.
+        b.addQuad(cx - flameHalf, flameTop, cz - flameHalf, cx - flameHalf, flameTop, cz + flameHalf,
+            cx + flameHalf, flameTop, cz + flameHalf, cx + flameHalf, flameTop, cz - flameHalf,
+            0f, 1f, 0f, false, 7f / 16f, 9f / 16f, 2f / 16f, 4f / 16f)
+    }
+
     private fun toMesh(builder: MeshBuilder): MeshData {
         val vFloats = builder.vertCount * FLOATS_PER_VERTEX
         val vBuf = ByteBuffer.allocateDirect(vFloats * 4)
@@ -261,6 +305,8 @@ class ChunkRenderer(private val world: World, private val context: Context) {
         if (nt == BlockType.LEAVES) return type != BlockType.LEAVES
         if (nt == BlockType.TALL_GRASS) return type != BlockType.TALL_GRASS
         if (nt == BlockType.FLOWER) return type != BlockType.FLOWER
+        // A torch is thin: keep the faces of the blocks behind it.
+        if (nt == BlockType.TORCH) return type != BlockType.TORCH
         return !nt.isTransparent
     }
 }

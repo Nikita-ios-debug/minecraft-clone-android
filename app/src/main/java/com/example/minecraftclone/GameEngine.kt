@@ -219,6 +219,9 @@ class GameEngine(
     private var uLightDir = 0
     private var uLightColor = 0
     private var uAmbient = 0
+    private var uRoughness = 0
+    private var uMetalness = 0
+    private var uCamPos = 0
     private var uFogColor = 0
     private var uFogStart = 0
     private var uFogEnd = 0
@@ -227,8 +230,66 @@ class GameEngine(
     private var uWater = 0
     // Last water flag sent to the shader: no repeat uniform calls per mesh.
     private var lastWaterUniform = -1f
+    private var lastReflectUniform = -1
+
+    // Planar reflections: the world is drawn mirrored about the water surface
+    // into a small offscreen picture, and water samples that picture.
+    private var uReflectPass = 0
+    private var uClipY = 0
+    private var uReflect = 0
+    private var uResolution = 0
+    private var uReflTex = 0
+    private var reflFbo = 0
+    private var reflTex = 0
+    private var reflDepth = 0
+    private var reflW = 0
+    private var reflH = 0
+    private var reflReady = false
+    private var waterPlaneY = Float.NaN
+    private var nextWaterScan = 0L
+    private val reflView = FloatArray(16)
+    private val reflMvp = FloatArray(16)
+    private val reflEye = FloatArray(3)
+    private var frameTargetFbo = 0
+    private var uEmissive = 0
+
+    // Emissive bloom: the scene goes to an offscreen picture, bright warm pixels
+    // are blurred and added back on the screen.
+    private var sceneFbo = 0
+    private var sceneTex = 0
+    private var sceneDepth = 0
+    private var sceneW = 0
+    private var sceneH = 0
+    private var sceneReady = false
+    private var bloomFboA = 0
+    private var bloomTexA = 0
+    private var bloomFboB = 0
+    private var bloomTexB = 0
+    private var bloomFboC = 0
+    private var bloomTexC = 0
+    private var bloomW = 0
+    private var bloomH = 0
+    private var postProgram = 0
+    private var postTex = 0
+    private var postTex2 = 0
+    private var postMode = 0
+    private var postThreshold = 0
+    private var postTexel = 0
+    private var postStrength = 0
+    private var postTex3 = 0
+    private var postSunUV = 0
+    private var postRays = 0
+    private val sunWorld = FloatArray(4)
+    private val sunClip = FloatArray(4)
     private var uCrack = 0
     private var uColor = 0
+    private var uInstanced = 0
+    // Attributes for GPU instancing: colour, position, scale and yaw per instance.
+    private var attribInstColor = -1
+    private var attribInstPos = -1
+    private var attribInstParams = -1
+    private var mobInstances = FloatArray(0)
+    private var dropInstances = FloatArray(0)
 
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
@@ -586,10 +647,29 @@ class GameEngine(
 
             createPrograms()
             skyRenderer.onSurfaceCreated()
+            postProgram = 0
+            createPostProgram()
 
             // New or restored GL context: old buffers and textures are gone.
             ChunkRenderer.clearTextureCache()
             ExtraGL.clear()
+            // The old buffers belong to the dead context.
+            reflFbo = 0
+            reflTex = 0
+            reflDepth = 0
+            reflReady = false
+            sceneFbo = 0
+            sceneTex = 0
+            sceneDepth = 0
+            bloomFboA = 0
+            bloomTexA = 0
+            bloomFboB = 0
+            bloomTexB = 0
+            bloomFboC = 0
+            bloomTexC = 0
+            sceneReady = false
+            waterPlaneY = Float.NaN
+            nextWaterScan = 0L
             loadedChunks.clear()
             buildQueue.clear()
             dirtyChunks.clear()
@@ -616,11 +696,18 @@ class GameEngine(
         attribPos = GLES30.glGetAttribLocation(program, "aPos")
         attribNorm = GLES30.glGetAttribLocation(program, "aNorm")
         attribUV = GLES30.glGetAttribLocation(program, "aUV")
+        attribInstColor = GLES30.glGetAttribLocation(program, "aInstColor")
+        attribInstPos = GLES30.glGetAttribLocation(program, "aInstPos")
+        attribInstParams = GLES30.glGetAttribLocation(program, "aInstParams")
+        uInstanced = GLES30.glGetUniformLocation(program, "uInstanced")
         uMVP = GLES30.glGetUniformLocation(program, "uMVP")
         uModel = GLES30.glGetUniformLocation(program, "uModel")
         uLightDir = GLES30.glGetUniformLocation(program, "uLightDir")
         uLightColor = GLES30.glGetUniformLocation(program, "uLightColor")
         uAmbient = GLES30.glGetUniformLocation(program, "uAmbient")
+        uRoughness = GLES30.glGetUniformLocation(program, "uRoughness")
+        uMetalness = GLES30.glGetUniformLocation(program, "uMetalness")
+        uCamPos = GLES30.glGetUniformLocation(program, "uCamPos")
         uFogColor = GLES30.glGetUniformLocation(program, "uFogColor")
         uFogStart = GLES30.glGetUniformLocation(program, "uFogStart")
         uFogEnd = GLES30.glGetUniformLocation(program, "uFogEnd")
@@ -632,6 +719,12 @@ class GameEngine(
         uTorchCount = GLES30.glGetUniformLocation(program, "uTorchCount")
         uTorchPos = GLES30.glGetUniformLocation(program, "uTorchPos[0]")
         uTorchPower = GLES30.glGetUniformLocation(program, "uTorchPower")
+        uReflectPass = GLES30.glGetUniformLocation(program, "uReflectPass")
+        uClipY = GLES30.glGetUniformLocation(program, "uClipY")
+        uReflect = GLES30.glGetUniformLocation(program, "uReflect")
+        uResolution = GLES30.glGetUniformLocation(program, "uResolution")
+        uReflTex = GLES30.glGetUniformLocation(program, "uReflTex")
+        uEmissive = GLES30.glGetUniformLocation(program, "uEmissive")
         return true
     }
 
@@ -640,6 +733,400 @@ class GameEngine(
         surfaceHeight = maxOf(height, 1)
         GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
         updateProjection()
+        createReflectionBuffer()
+        createSceneBuffer()
+    }
+
+    // Builds the small post-processing shader: bright pass, blur, composite.
+    // A failure here is not fatal: the game then draws the frame directly.
+    private fun createPostProgram() {
+        postProgram = createProgram(POST_VERTEX_SHADER, POST_FRAGMENT_SHADER, reportError = false)
+        if (postProgram == 0) {
+            CrashLog.note(context, "Пост-обработка выключена: шейдер не собрался")
+            return
+        }
+        GLES30.glUseProgram(postProgram)
+        postTex = GLES30.glGetUniformLocation(postProgram, "uTex")
+        postTex2 = GLES30.glGetUniformLocation(postProgram, "uTex2")
+        postMode = GLES30.glGetUniformLocation(postProgram, "uMode")
+        postThreshold = GLES30.glGetUniformLocation(postProgram, "uThreshold")
+        postTexel = GLES30.glGetUniformLocation(postProgram, "uTexel")
+        postStrength = GLES30.glGetUniformLocation(postProgram, "uStrength")
+        postTex3 = GLES30.glGetUniformLocation(postProgram, "uTex3")
+        postSunUV = GLES30.glGetUniformLocation(postProgram, "uSunUV")
+        postRays = GLES30.glGetUniformLocation(postProgram, "uRays")
+        GLES30.glUniform1i(postTex, 0)
+        GLES30.glUniform1i(postTex2, 1)
+        GLES30.glUniform1i(postTex3, 2)
+        GLES30.glUseProgram(0)
+    }
+
+    private fun newColorTexture(w: Int, h: Int): Int {
+        val t = IntArray(1)
+        GLES30.glGenTextures(1, t, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA,
+            w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        return t[0]
+    }
+
+    private fun newFramebuffer(): Int {
+        val f = IntArray(1)
+        GLES30.glGenFramebuffers(1, f, 0)
+        return f[0]
+    }
+
+    // Scene picture (full size, with depth) and two quarter-size blur pictures.
+    private fun createSceneBuffer() {
+        val w = maxOf(1, surfaceWidth)
+        val h = maxOf(1, surfaceHeight)
+        val bw = maxOf(1, w / 4)
+        val bh = maxOf(1, h / 4)
+        if (sceneFbo != 0 && sceneTex != 0 && bloomFboA != 0 && bloomFboB != 0 &&
+            bloomFboC != 0 && w == sceneW && h == sceneH && bw == bloomW && bh == bloomH) {
+            sceneReady = true
+            return
+        }
+        destroySceneBuffer()
+        try {
+            sceneTex = newColorTexture(w, h)
+            sceneFbo = newFramebuffer()
+            val rbs = IntArray(1)
+            GLES30.glGenRenderbuffers(1, rbs, 0)
+            sceneDepth = rbs[0]
+            GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, sceneDepth)
+            GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT16, w, h)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sceneFbo)
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D, sceneTex, 0)
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT,
+                GLES30.GL_RENDERBUFFER, sceneDepth)
+            var ok = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+
+            bloomTexA = newColorTexture(bw, bh)
+            bloomFboA = newFramebuffer()
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D, bloomTexA, 0)
+            ok = ok && GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+
+            bloomTexB = newColorTexture(bw, bh)
+            bloomFboB = newFramebuffer()
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboB)
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D, bloomTexB, 0)
+            ok = ok && GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+
+            bloomTexC = newColorTexture(bw, bh)
+            bloomFboC = newFramebuffer()
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboC)
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D, bloomTexC, 0)
+            ok = ok && GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            if (ok) {
+                sceneW = w
+                sceneH = h
+                bloomW = bw
+                bloomH = bh
+                sceneReady = true
+            } else {
+                CrashLog.note(context, "Bloom недоступен: буфер неполный")
+                destroySceneBuffer()
+            }
+        } catch (e: Exception) {
+            Log.e("GameEngine", "createSceneBuffer error: ${e.message}")
+            destroySceneBuffer()
+        }
+    }
+
+    private fun destroySceneBuffer() {
+        sceneReady = false
+        if (sceneFbo != 0) {
+            GLES30.glDeleteFramebuffers(1, intArrayOf(sceneFbo), 0)
+            sceneFbo = 0
+        }
+        if (sceneTex != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(sceneTex), 0)
+            sceneTex = 0
+        }
+        if (sceneDepth != 0) {
+            GLES30.glDeleteRenderbuffers(1, intArrayOf(sceneDepth), 0)
+            sceneDepth = 0
+        }
+        if (bloomFboA != 0) {
+            GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboA), 0)
+            bloomFboA = 0
+        }
+        if (bloomTexA != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(bloomTexA), 0)
+            bloomTexA = 0
+        }
+        if (bloomFboB != 0) {
+            GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboB), 0)
+            bloomFboB = 0
+        }
+        if (bloomTexB != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(bloomTexB), 0)
+            bloomTexB = 0
+        }
+        if (bloomFboC != 0) {
+            GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboC), 0)
+            bloomFboC = 0
+        }
+        if (bloomTexC != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(bloomTexC), 0)
+            bloomTexC = 0
+        }
+        sceneW = 0
+        sceneH = 0
+        bloomW = 0
+        bloomH = 0
+    }
+
+    // Bright pass, two blur passes, sun ray passes and the final blend onto the screen.
+    private fun drawPostProcess(day: Float, rain: Float) {
+        if (postProgram == 0 || !sceneReady) return
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        for (i in 0..5) GLES30.glDisableVertexAttribArray(i)
+        // Clear old GL errors, so only errors of this pass can turn it off.
+        var guard = 0
+        while (GLES30.glGetError() != GLES30.GL_NO_ERROR && guard < 8) guard++
+        GLES30.glUseProgram(postProgram)
+        GLES30.glUniform1i(postTex, 0)
+        GLES30.glUniform1i(postTex2, 1)
+
+        // 1. Keep only bright warm pixels into the small picture.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+        GLES30.glViewport(0, 0, bloomW, bloomH)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sceneTex)
+        GLES30.glUniform1i(postMode, 0)
+        GLES30.glUniform1f(postThreshold, 0.6f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+
+        // 2. Blur left to right, then top to bottom.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboB)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexA)
+        GLES30.glUniform1i(postMode, 1)
+        GLES30.glUniform2f(postTexel, 1f / bloomW, 0f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboA)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexB)
+        GLES30.glUniform2f(postTexel, 0f, 1f / bloomH)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+
+        // 3. Sun shafts: bright sky pixels, then a blur along the line to the sun.
+        val sl = kotlin.math.sqrt(sunDirBuf[0] * sunDirBuf[0] + sunDirBuf[1] * sunDirBuf[1] +
+            sunDirBuf[2] * sunDirBuf[2]).coerceAtLeast(0.001f)
+        val nx = sunDirBuf[0] / sl
+        val ny = sunDirBuf[1] / sl
+        val nz = sunDirBuf[2] / sl
+        sunWorld[0] = eyeBuf[0] + nx * 100f
+        sunWorld[1] = eyeBuf[1] + ny * 100f
+        sunWorld[2] = eyeBuf[2] + nz * 100f
+        sunWorld[3] = 1f
+        Matrix.multiplyMV(sunClip, 0, mvpMatrix, 0, sunWorld, 0)
+        var sunU = 0.5f
+        var sunV = 0.5f
+        var raysOn = false
+        if (sunClip[3] > 0.001f) {
+            sunU = sunClip[0] / sunClip[3] * 0.5f + 0.5f
+            sunV = sunClip[1] / sunClip[3] * 0.5f + 0.5f
+            raysOn = sunU > -0.6f && sunU < 1.6f && sunV > -0.6f && sunV < 1.6f
+        }
+        val sunVis = ((day - 0.02f) / 0.28f).coerceIn(0f, 1f) * (1f - 0.75f * rain)
+        val rayStrength = 0.55f * sunVis
+        if (rayStrength <= 0.01f) raysOn = false
+
+        if (raysOn) {
+            // Source picture: only the bright sun disc and its glow.
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboB)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sceneTex)
+            GLES30.glUniform1i(postMode, 3)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            // Radial blur toward the sun.
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboC)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexB)
+            GLES30.glUniform1i(postMode, 4)
+            GLES30.glUniform2f(postSunUV, sunU, sunV)
+            GLES30.glUniform1f(postRays, rayStrength)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        } else {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bloomFboC)
+            GLES30.glClearColor(0f, 0f, 0f, 1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        }
+
+        // 4. Scene plus the blurred glow and the sun shafts on the screen.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sceneTex)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexA)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTexC)
+        GLES30.glUniform1i(postMode, 2)
+        GLES30.glUniform1f(postStrength, 0.9f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        val err = GLES30.glGetError()
+        if (err != GLES30.GL_NO_ERROR) {
+            // The driver could not finish the post pass: next frame draws directly.
+            CrashLog.note(context, "Пост-обработка выключена: ошибка GL $err")
+            if (postProgram != 0) GLES30.glDeleteProgram(postProgram)
+            postProgram = 0
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+    }
+
+    // Offscreen picture for planar reflections: half the screen, with depth.
+    private fun createReflectionBuffer() {
+        val w = maxOf(64, surfaceWidth / 2)
+        val h = maxOf(64, surfaceHeight / 2)
+        if (reflFbo != 0 && reflTex != 0 && w == reflW && h == reflH) {
+            reflReady = true
+            return
+        }
+        destroyReflectionBuffer()
+        try {
+            val fbos = IntArray(1)
+            GLES30.glGenFramebuffers(1, fbos, 0)
+            reflFbo = fbos[0]
+            val texs = IntArray(1)
+            GLES30.glGenTextures(1, texs, 0)
+            reflTex = texs[0]
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, reflTex)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA,
+                w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+
+            val rbs = IntArray(1)
+            GLES30.glGenRenderbuffers(1, rbs, 0)
+            reflDepth = rbs[0]
+            GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, reflDepth)
+            GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT16, w, h)
+
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, reflFbo)
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D, reflTex, 0)
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT,
+                GLES30.GL_RENDERBUFFER, reflDepth)
+            val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            reflReady = status == GLES30.GL_FRAMEBUFFER_COMPLETE
+            if (reflReady) {
+                reflW = w
+                reflH = h
+            } else {
+                CrashLog.note(context, "Зеркало воды недоступно: статус буфера $status")
+                destroyReflectionBuffer()
+            }
+        } catch (e: Exception) {
+            Log.e("GameEngine", "createReflectionBuffer error: ${e.message}")
+            destroyReflectionBuffer()
+        }
+    }
+
+    private fun destroyReflectionBuffer() {
+        reflReady = false
+        if (reflFbo != 0) {
+            GLES30.glDeleteFramebuffers(1, intArrayOf(reflFbo), 0)
+            reflFbo = 0
+        }
+        if (reflTex != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(reflTex), 0)
+            reflTex = 0
+        }
+        if (reflDepth != 0) {
+            GLES30.glDeleteRenderbuffers(1, intArrayOf(reflDepth), 0)
+            reflDepth = 0
+        }
+        reflW = 0
+        reflH = 0
+    }
+
+    // Surface height of the water block nearest to the player, or NaN when there is none.
+    private fun findWaterPlane(): Float {
+        val px = floorInt(player.x)
+        val pz = floorInt(player.z)
+        val py = floorInt(player.y)
+        val r = 24
+        var best = Float.NaN
+        var bestD = r * r + 1
+        var dz = -r
+        while (dz <= r) {
+            var dx = -r
+            while (dx <= r) {
+                val d2 = dx * dx + dz * dz
+                if (d2 <= r * r && d2 < bestD) {
+                    var y = py + 6
+                    while (y >= py - 10) {
+                        if (world.getBlock(px + dx, y, pz + dz) == BlockType.WATER &&
+                            world.getBlock(px + dx, y + 1, pz + dz) != BlockType.WATER) {
+                            best = y + 0.5f
+                            bestD = d2
+                            break
+                        }
+                        y--
+                    }
+                }
+                dx += 2
+            }
+            dz += 2
+        }
+        return best
+    }
+
+    // Draws the world mirrored about the water plane into the reflection buffer.
+    private fun drawReflectionPass() {
+        if (!reflReady || reflFbo == 0 || program == 0) return
+        if (player.inWater || waterPlaneY != waterPlaneY) return
+        val plane = waterPlaneY
+        reflEye[0] = eyeBuf[0]
+        reflEye[1] = 2f * plane - eyeBuf[1]
+        reflEye[2] = eyeBuf[2]
+        Matrix.setLookAtM(reflView, 0, reflEye[0], reflEye[1], reflEye[2],
+            reflEye[0] + fwdBuf[0], reflEye[1] - fwdBuf[1], reflEye[2] + fwdBuf[2],
+            0f, 1f, 0f)
+        Matrix.multiplyMM(reflMvp, 0, projMatrix, 0, reflView, 0)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, reflFbo)
+        GLES30.glViewport(0, 0, reflW, reflH)
+        GLES30.glClearColor(skyColor[0], skyColor[1], skyColor[2], 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        GLES30.glUniformMatrix4fv(uMVP, 1, false, reflMvp, 0)
+        GLES30.glUniform1i(uReflectPass, 1)
+        GLES30.glUniform1f(uClipY, plane)
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        // A mirror flips the winding of every triangle.
+        GLES30.glFrontFace(GLES30.GL_CW)
+        for ((_, meshes) in loadedChunks) {
+            for (mesh in meshes) {
+                if (!mesh.type.isTransparent) drawMesh(mesh)
+            }
+        }
+        drawMobs()
+        drawDrops()
+        GLES30.glFrontFace(GLES30.GL_CCW)
+        GLES30.glUniform1i(uReflectPass, 0)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, frameTargetFbo)
+        GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
+        GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
     }
 
     // 0 fps means no limit.
@@ -717,9 +1204,25 @@ class GameEngine(
             GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
             GLES30.glUniform1f(uWater, 0f)
             lastWaterUniform = 0f
+            GLES30.glUniform1i(uReflect, 0)
+            lastReflectUniform = -1
+            GLES30.glUniform1i(uReflectPass, 0)
+            GLES30.glUniform1f(uEmissive, 0f)
+            GLES30.glUniform2f(uResolution, surfaceWidth.toFloat(), surfaceHeight.toFloat())
+            GLES30.glUniform1i(uReflTex, 1)
             Matrix.setIdentityM(modelMatrix, 0)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
 
+            // Find the water surface near the player a few times a second.
+            if (now >= nextWaterScan) {
+                nextWaterScan = now + 500L
+                waterPlaneY = if (player.inWater) Float.NaN else findWaterPlane()
+            }
+            if (player.inWater) waterPlaneY = Float.NaN
+
+            GLES30.glUniform3f(uCamPos, eyeBuf[0], eyeBuf[1], eyeBuf[2])
+            GLES30.glUniform1f(uRoughness, 0.85f)
+            GLES30.glUniform1f(uMetalness, 0f)
             GLES30.glUniform3f(uLightDir, sunDirBuf[0], sunDirBuf[1], sunDirBuf[2])
             GLES30.glUniform3f(uLightColor, sunColorBuf[0], sunColorBuf[1], sunColorBuf[2])
             GLES30.glUniform1f(uAmbient, (0.22f + day * 0.33f) * (1f - 0.25f * rain))
@@ -767,6 +1270,23 @@ class GameEngine(
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
+            // The scene goes to an offscreen picture when the bloom pass is ready.
+            val usePost = sceneReady && postProgram != 0
+            frameTargetFbo = if (usePost) sceneFbo else 0
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, frameTargetFbo)
+            GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
+            GLES30.glClearColor(skyColor[0], skyColor[1], skyColor[2], 1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+
+            // Mirror image of the world for the water surface.
+            drawReflectionPass()
+            GLES30.glUseProgram(program)
+            GLES30.glUniform1i(uReflectPass, 0)
+            GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
+            Matrix.setIdentityM(modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
+            GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
+
             // Sun and clouds sit behind the world: the sky pass goes first, then
             // the world program comes back with all its uniforms still in place.
             val farPlane = (renderDistance * 16 + 40).coerceIn(80, 260).toFloat()
@@ -802,8 +1322,13 @@ class GameEngine(
             GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
             GLES30.glUniform1f(uWater, 0f)
             lastWaterUniform = 0f
+            GLES30.glUniform1i(uReflect, 0)
+            lastReflectUniform = -1
             Matrix.setIdentityM(modelMatrix, 0)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMatrix, 0)
+
+            // Bright pixels get a soft glow, then the picture goes to the screen.
+            if (usePost) drawPostProcess(day, rain)
 
             // A blue screen with a working HUD means no triangles reached the
             // screen. This line says which part stopped.
@@ -890,39 +1415,98 @@ class GameEngine(
             GLES30.glUniform1f(uWater, water)
             lastWaterUniform = water
         }
+        GLES30.glUniform1f(uRoughness, mesh.type.roughness)
+        GLES30.glUniform1f(uMetalness, mesh.type.metalness)
+        GLES30.glUniform1f(uEmissive, mesh.type.emissive)
+        val reflect = if (mesh.type == BlockType.WATER && reflReady && !player.inWater &&
+            waterPlaneY == waterPlaneY && reflTex != 0) 1 else 0
+        if (reflect != lastReflectUniform) {
+            GLES30.glUniform1i(uReflect, reflect)
+            lastReflectUniform = reflect
+        }
+        if (reflect == 1) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, reflTex)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        }
         mesh.draw(attribPos, attribNorm, attribUV)
     }
 
-    // Animals: two flat coloured cubes, body and head.
+    // Writes one instance: colour, position, scale and yaw for the instanced shader.
+    private fun putInstance(
+        arr: FloatArray, index: Int, color: Int,
+        cx: Float, cy: Float, cz: Float,
+        sx: Float, sy: Float, sz: Float, yawRad: Float
+    ) {
+        val o = index * 12
+        arr[o] = android.graphics.Color.red(color) / 255f
+        arr[o + 1] = android.graphics.Color.green(color) / 255f
+        arr[o + 2] = android.graphics.Color.blue(color) / 255f
+        arr[o + 3] = 1f
+        arr[o + 4] = cx
+        arr[o + 5] = cy
+        arr[o + 6] = cz
+        arr[o + 7] = 1f
+        arr[o + 8] = sx
+        arr[o + 9] = sy
+        arr[o + 10] = sz
+        arr[o + 11] = yawRad
+    }
+
+    // Animals: two flat coloured cubes each, body and head. All in one instanced draw.
     private fun drawMobs() {
         if (mobs.isEmpty()) return
         GLES30.glEnable(GLES30.GL_CULL_FACE)
+        val count = mobs.size * 2
+        if (mobInstances.size < count * 12) mobInstances = FloatArray(count * 12)
+        var n = 0
         for (mob in mobs) {
             val kind = mob.kind
             val s = mob.scale
-            val yawDegrees = Math.toDegrees(mob.yaw.toDouble()).toFloat()
-            drawFlatCube(kind.color, mob.x, mob.y + kind.height * s / 2f, mob.z,
-                kind.width * s, kind.height * s, kind.width * 1.5f * s, yawDegrees)
+            val yawRad = mob.yaw
+            putInstance(mobInstances, n++, kind.color,
+                mob.x, mob.y + kind.height * s / 2f, mob.z,
+                kind.width * s, kind.height * s, kind.width * 1.5f * s, yawRad)
             val fx = Math.sin(mob.yaw.toDouble()).toFloat()
             val fz = Math.cos(mob.yaw.toDouble()).toFloat()
             // The head bobs a little while the animal walks.
             val bob = kotlin.math.sin(mob.phase.toDouble()).toFloat() * 0.04f
             val headY = mob.y + kind.height * s + 0.18f * s + bob
-            drawFlatCube(darken(kind.color), mob.x + fx * kind.width * s * 0.6f, headY,
-                mob.z + fz * kind.width * s * 0.6f, 0.42f * s, 0.38f * s, 0.42f * s, yawDegrees)
+            putInstance(mobInstances, n++, darken(kind.color),
+                mob.x + fx * kind.width * s * 0.6f, headY, mob.z + fz * kind.width * s * 0.6f,
+                0.42f * s, 0.38f * s, 0.42f * s, yawRad)
         }
+        drawInstances(mobInstances, count)
+        drawnTriangles += count * 12
         GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
     }
 
-    // Dropped blocks: small spinning cubes in the colour of the block.
+    // Dropped blocks: small spinning cubes in the colour of the block. One instanced draw.
     private fun drawDrops() {
         if (drops.isEmpty()) return
         GLES30.glEnable(GLES30.GL_CULL_FACE)
+        val count = drops.size
+        if (dropInstances.size < count * 12) dropInstances = FloatArray(count * 12)
+        var n = 0
         for (drop in drops) {
-            drawFlatCube(drop.type.baseColor(), drop.x, drop.renderY, drop.z,
-                0.3f, 0.3f, 0.3f, drop.spin)
+            val yawRad = Math.toRadians(drop.spin.toDouble()).toFloat()
+            putInstance(dropInstances, n++, drop.type.baseColor(),
+                drop.x, drop.renderY, drop.z, 0.3f, 0.3f, 0.3f, yawRad)
         }
+        drawInstances(dropInstances, count)
+        drawnTriangles += count * 12
         GLES30.glUniform4f(uColor, 0f, 0f, 0f, 0f)
+    }
+
+    private fun drawInstances(data: FloatArray, count: Int) {
+        if (count <= 0 || attribInstColor < 0 || attribInstPos < 0 || attribInstParams < 0) return
+        GLES30.glUniform1f(uRoughness, 0.85f)
+        GLES30.glUniform1f(uMetalness, 0f)
+        GLES30.glUniform1f(uEmissive, 0f)
+        GLES30.glUniform1i(uInstanced, 1)
+        ExtraGL.cube().drawInstanced(attribPos, attribNorm, attribUV,
+            attribInstColor, attribInstPos, attribInstParams, data, count)
+        GLES30.glUniform1i(uInstanced, 0)
     }
 
     private fun drawFlatCube(
@@ -956,6 +1540,9 @@ class GameEngine(
         if (target == null || world.getBlock(target) == BlockType.AIR) return
 
         GLES30.glDisable(GLES30.GL_CULL_FACE)
+        GLES30.glUniform1f(uRoughness, 0.9f)
+        GLES30.glUniform1f(uMetalness, 0f)
+        GLES30.glUniform1f(uEmissive, 0f)
         // Outline: white lines a little outside the block faces.
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, target.x.toFloat(), target.y.toFloat(), target.z.toFloat())
@@ -1876,10 +2463,14 @@ class GameEngine(
         lastSavedAt = System.currentTimeMillis()
     }
 
-    private fun createProgram(vs: String, fs: String): Int {
-        val v = loadShader(GLES30.GL_VERTEX_SHADER, vs)
-        val f = loadShader(GLES30.GL_FRAGMENT_SHADER, fs)
-        if (v == 0 || f == 0) return 0
+    private fun createProgram(vs: String, fs: String, reportError: Boolean = true): Int {
+        val v = loadShader(GLES30.GL_VERTEX_SHADER, vs, reportError)
+        val f = loadShader(GLES30.GL_FRAGMENT_SHADER, fs, reportError)
+        if (v == 0 || f == 0) {
+            if (v != 0) GLES30.glDeleteShader(v)
+            if (f != 0) GLES30.glDeleteShader(f)
+            return 0
+        }
         val p = GLES30.glCreateProgram()
         GLES30.glAttachShader(p, v)
         GLES30.glAttachShader(p, f)
@@ -1890,14 +2481,14 @@ class GameEngine(
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0)
         if (status[0] == 0) {
             val message = GLES30.glGetProgramInfoLog(p)
-            setShaderError("Шейдер не собрался: $message")
+            if (reportError) setShaderError("Шейдер не собрался: $message")
             GLES30.glDeleteProgram(p)
             return 0
         }
         return p
     }
 
-    private fun loadShader(type: Int, src: String): Int {
+    private fun loadShader(type: Int, src: String, reportError: Boolean = true): Int {
         val sh = GLES30.glCreateShader(type)
         // #version must be the first text of the shader. Some phone drivers
         // reject an empty line before it, so the indent goes away.
@@ -1908,7 +2499,7 @@ class GameEngine(
         if (status[0] == 0) {
             val stage = if (type == GLES30.GL_VERTEX_SHADER) T.t("вершинного") else T.t("фрагментного")
             val message = GLES30.glGetShaderInfoLog(sh)
-            setShaderError("Ошибка $stage шейдера: $message")
+            if (reportError) setShaderError("Ошибка $stage шейдера: $message")
             GLES30.glDeleteShader(sh)
             return 0
         }
@@ -1932,21 +2523,128 @@ class GameEngine(
         // Ten hearts, two points each.
         const val MAX_HEALTH = 20f
 
+        const val POST_VERTEX_SHADER = """
+            #version 300 es
+            out vec2 vUV;
+            void main() {
+                vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+                vUV = p;
+                gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+            }
+        """
+
+        const val POST_FRAGMENT_SHADER = """
+            #version 300 es
+            precision mediump float;
+            in vec2 vUV;
+            uniform sampler2D uTex;
+            uniform sampler2D uTex2;
+            uniform sampler2D uTex3;
+            uniform int uMode;
+            uniform float uThreshold;
+            uniform vec2 uTexel;
+            uniform float uStrength;
+            uniform vec2 uSunUV;
+            uniform float uRays;
+            out vec4 outColor;
+            // Color grading: contrast, saturation, warm highlights, cool shadows,
+            // filmic tone curve and a soft dark edge.
+            vec3 grade(vec3 c) {
+                c *= 1.04;
+                c = (c - 0.5) * 1.08 + 0.5;
+                float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+                c = mix(vec3(l), c, 1.12);
+                c += vec3(0.030, 0.012, -0.030) * smoothstep(0.35, 1.0, l);
+                c += vec3(-0.012, 0.0, 0.018) * (1.0 - smoothstep(0.0, 0.45, l));
+                // ACES filmic curve for a gentle highlight roll-off.
+                c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+                float d = distance(vUV, vec2(0.5));
+                c *= 1.0 - 0.18 * smoothstep(0.35, 0.85, d);
+                return c;
+            }
+            void main() {
+                if (uMode == 0) {
+                    // Bright pass: warm and bright pixels only (flames, fire).
+                    vec3 c = texture(uTex, vUV).rgb;
+                    float warm = c.r - c.b;
+                    float l = max(c.r, max(c.g, c.b));
+                    float m = smoothstep(0.35, 0.65, warm) * smoothstep(uThreshold, uThreshold + 0.3, l);
+                    outColor = vec4(c * m, 1.0);
+                } else if (uMode == 1) {
+                    // One direction of a 9-tap Gaussian blur.
+                    vec3 sum = vec3(0.0);
+                    float wsum = 0.0;
+                    for (int i = -4; i <= 4; i++) {
+                        float fi = float(i);
+                        float w = exp(-fi * fi / 8.0);
+                        sum += texture(uTex, vUV + uTexel * fi).rgb * w;
+                        wsum += w;
+                    }
+                    outColor = vec4(sum / wsum, 1.0);
+                } else if (uMode == 3) {
+                    // Sun source: very bright pixels that are not blue sky.
+                    vec3 c = texture(uTex, vUV).rgb;
+                    float l = max(c.r, max(c.g, c.b));
+                    float m = smoothstep(0.82, 0.95, l) * smoothstep(-0.02, 0.12, c.r - c.b);
+                    outColor = vec4(c * m, 1.0);
+                } else if (uMode == 4) {
+                    // Volumetric light: march from each pixel toward the sun and
+                    // add up what is in between, so light spills out of the sun.
+                    const int STEPS = 32;
+                    vec2 delta = (vUV - uSunUV) * (0.9 / float(STEPS));
+                    vec2 uv = vUV;
+                    vec3 sum = vec3(0.0);
+                    float w = 1.0;
+                    float wsum = 0.0;
+                    for (int i = 0; i < STEPS; i++) {
+                        sum += texture(uTex, clamp(uv, vec2(0.001), vec2(0.999))).rgb * w;
+                        wsum += w;
+                        w *= 0.96;
+                        uv -= delta;
+                    }
+                    outColor = vec4(sum / wsum * uRays, 1.0);
+                } else {
+                    vec3 scene = texture(uTex, vUV).rgb;
+                    vec3 bloom = texture(uTex2, vUV).rgb;
+                    vec3 rays = texture(uTex3, vUV).rgb;
+                    vec3 c = scene + bloom * uStrength + rays;
+                    outColor = vec4(grade(c), 1.0);
+                }
+            }
+        """
+
         const val VERTEX_SHADER = """
             #version 300 es
             layout(location=0) in vec3 aPos;
             layout(location=1) in vec3 aNorm;
             layout(location=2) in vec2 aUV;
+            layout(location=3) in vec4 aInstColor;
+            layout(location=4) in vec4 aInstPos;
+            layout(location=5) in vec4 aInstParams;
             uniform mat4 uMVP;
             uniform mat4 uModel;
+            uniform int uInstanced;
             out vec3 vNorm;
             out vec2 vUV;
             out float vDist;
             out vec3 vWorld;
+            out vec3 vColor;
             void main() {
-                vec4 world = uModel * vec4(aPos, 1.0);
+                vec4 world;
+                if (uInstanced == 1) {
+                    float c = cos(aInstParams.w);
+                    float s = sin(aInstParams.w);
+                    vec3 p = aPos * aInstParams.xyz;
+                    vec3 rp = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
+                    world = uModel * vec4(rp + aInstPos.xyz, 1.0);
+                    vNorm = vec3(aNorm.x * c + aNorm.z * s, aNorm.y, -aNorm.x * s + aNorm.z * c);
+                    vColor = aInstColor.rgb;
+                } else {
+                    world = uModel * vec4(aPos, 1.0);
+                    vNorm = aNorm;
+                    vColor = vec3(0.0);
+                }
                 gl_Position = uMVP * world;
-                vNorm = aNorm;
                 vUV = aUV;
                 vDist = -(uMVP * world).z;
                 vWorld = world.xyz;
@@ -1960,12 +2658,18 @@ class GameEngine(
             in vec2 vUV;
             in float vDist;
             in vec3 vWorld;
+            in vec3 vColor;
+            uniform int uInstanced;
             uniform int uTorchCount;
             uniform vec3 uTorchPos[8];
             uniform float uTorchPower;
             uniform vec3 uLightDir;
             uniform vec3 uLightColor;
             uniform float uAmbient;
+            uniform float uRoughness;
+            uniform float uMetalness;
+            uniform float uEmissive;
+            uniform vec3 uCamPos;
             uniform vec3 uFogColor;
             uniform float uFogStart;
             uniform float uFogEnd;
@@ -1974,12 +2678,46 @@ class GameEngine(
             uniform float uWater;
             uniform float uCrack;
             uniform vec4 uColor;
+            uniform int uReflectPass;
+            uniform float uClipY;
+            uniform int uReflect;
+            uniform vec2 uResolution;
             uniform sampler2D uTex;
+            uniform sampler2D uReflTex;
             out vec4 outColor;
+            const float PI = 3.14159265;
+            float distributionGGX(float NdotH, float a) {
+                float a2 = a * a;
+                float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+                return a2 / max(PI * d * d, 0.00001);
+            }
+            float geometrySchlick(float NdotV, float k) {
+                return NdotV / max(NdotV * (1.0 - k) + k, 0.00001);
+            }
+            float geometrySmith(float NdotV, float NdotL, float k) {
+                return geometrySchlick(NdotV, k) * geometrySchlick(NdotL, k);
+            }
+            vec3 fresnelSchlick(float cosTheta, vec3 F0) {
+                return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+            }
+            // One light: Lambert diffuse plus Cook-Torrance specular for a PBR surface.
+            vec3 pbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 base, float metal,
+                          float a, float k, vec3 F0, float NdotV) {
+                float NdotL = max(dot(N, L), 0.0);
+                if (NdotL <= 0.0) return vec3(0.0);
+                vec3 H = normalize(V + L);
+                float NdotH = max(dot(N, H), 0.0);
+                float HdotV = max(dot(H, V), 0.0);
+                float D = distributionGGX(NdotH, a);
+                float G = geometrySmith(NdotV, NdotL, k);
+                vec3 F = fresnelSchlick(HdotV, F0);
+                vec3 spec = D * G * F / max(4.0 * NdotV * NdotL, 0.001);
+                vec3 kD = (vec3(1.0) - F) * (1.0 - metal);
+                return (kD * base + spec) * radiance * NdotL;
+            }
             void main() {
-                vec3 n = normalize(vNorm);
-                vec3 l = normalize(uLightDir);
-                float diff = max(dot(n, l), 0.0);
+                // In the mirror pass only the part above the water surface is drawn.
+                if (uReflectPass == 1 && vWorld.y < uClipY) discard;
 
                 // Break cracks: dark lines over the block, no lighting.
                 if (uCrack > 0.001) {
@@ -1992,8 +2730,11 @@ class GameEngine(
                 float alpha = 1.0;
                 // "flat" is a reserved word in GLSL ES 3.0: the shader did not
                 // compile with it, so the whole world stayed blue.
-                bool plainColor = uColor.a > 0.0;
-                if (plainColor) {
+                bool plainColor = uInstanced == 1 || uColor.a > 0.0;
+                if (uInstanced == 1) {
+                    base = vColor;
+                    alpha = 1.0;
+                } else if (uColor.a > 0.0) {
                     base = uColor.rgb;
                     alpha = uColor.a;
                 } else {
@@ -2010,23 +2751,59 @@ class GameEngine(
                     alpha = texel.a;
                 }
 
-                vec3 lit = base * (uAmbient + diff * uLightColor);
-                if (!plainColor) {
-                    vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
-                    vec3 halfVec = normalize(l + viewDir);
-                    float spec = pow(max(dot(n, halfVec), 0.0), 32.0);
-                    lit += vec3(1.0, 1.0, 1.0) * spec * 0.15;
-                }
+                // PBR surface: roughness and metal come from the block type.
+                vec3 N = normalize(vNorm);
+                vec3 V = normalize(uCamPos - vWorld);
+                float rough = clamp(uRoughness, 0.05, 1.0);
+                float metal = clamp(uMetalness, 0.0, 1.0);
+                vec3 albedo = base * (1.0 - metal);
+                vec3 F0 = mix(vec3(0.04), base, metal);
+                float a = rough * rough;
+                float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+                float NdotV = max(dot(N, V), 0.001);
+
+                // Ambient fill plus a soft sky reflection on smooth surfaces.
+                vec3 lit = albedo * uAmbient;
+                lit += F0 * uAmbient * (1.0 - rough) * 0.5;
+
+                // Sun or moon as one directional light.
+                vec3 sunDir = normalize(uLightDir);
+                lit += pbrLight(N, V, sunDir, uLightColor, base, metal, a, k, F0, NdotV);
                 lit = (lit - 0.5) * 1.1 + 0.5;
 
                 // Warm light of the nearest torches. Eight at most.
                 if (uTorchCount > 0) {
                     for (int i = 0; i < 8; i++) {
                         if (i >= uTorchCount) break;
-                        float d = distance(vWorld, uTorchPos[i]);
+                        vec3 toTorch = uTorchPos[i] - vWorld;
+                        float d = length(toTorch);
                         float f = clamp(1.0 - d / 7.0, 0.0, 1.0);
-                        lit += vec3(1.0, 0.72, 0.38) * f * f * uTorchPower;
+                        if (f <= 0.0) continue;
+                        float power = f * f * uTorchPower;
+                        vec3 light = vec3(1.0, 0.72, 0.38) * power;
+                        vec3 Lp = toTorch / max(d, 0.001);
+                        lit += pbrLight(N, V, Lp, light, base, metal, a, k, F0, NdotV);
+                        lit += albedo * light * 0.35;
                     }
+                }
+
+                // Emissive pixels (the flame of a torch) glow on their own.
+                if (uEmissive > 0.001) {
+                    float glow = smoothstep(0.55, 0.9, max(base.r, max(base.g, base.b)));
+                    lit += base * uEmissive * glow * 2.2;
+                }
+
+                // Water shows the mirrored world: the reflection picture, wobbling
+                // with the waves. Fresnel makes it stronger at low view angles.
+                if (uReflect == 1) {
+                    vec2 nUV = gl_FragCoord.xy / uResolution;
+                    float wob = sin(uTime * 1.8 + vWorld.z * 1.1) * 0.004
+                              + sin(uTime * 2.3 + vWorld.x * 0.7) * 0.003;
+                    vec2 ruv = clamp(nUV + vec2(wob, wob * 0.6), vec2(0.002), vec2(0.998));
+                    vec3 refl = texture(uReflTex, ruv).rgb;
+                    float fres = pow(clamp(1.0 - NdotV, 0.0, 1.0), 3.0);
+                    float k = mix(0.22, 0.72, fres);
+                    lit = mix(lit, refl, k);
                 }
 
                 if (uUnderwater > 0.5) {

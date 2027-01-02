@@ -15,6 +15,8 @@ class GLMesh(
     private var vbo = 0
     private var ibo = 0
     private var uploaded = false
+    private var instVbo = 0
+    private var instBuffer: java.nio.FloatBuffer? = null
 
     private val vertexBuffer = ByteBuffer.allocateDirect(vertices.size * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(vertices).position(0) }
@@ -51,6 +53,68 @@ class GLMesh(
             ChunkRenderer.STRIDE_BYTES, 24)
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibo)
         GLES30.glDrawElements(mode, indices.size, GLES30.GL_UNSIGNED_SHORT, 0)
+    }
+
+    // Draws the same mesh many times in one call. Each instance is 12 floats:
+    // colour r, g, b, a, position x, y, z, 1, scale x, y, z, yaw in radians.
+    fun drawInstanced(
+        attribPos: Int, attribNorm: Int, attribUV: Int,
+        locColor: Int, locPos: Int, locParams: Int,
+        data: FloatArray, count: Int
+    ) {
+        if (count <= 0) return
+        if (!uploaded) upload()
+        if (!uploaded) return
+        if (instVbo == 0) {
+            val ids = IntArray(1)
+            GLES30.glGenBuffers(1, ids, 0)
+            instVbo = ids[0]
+        }
+        val floats = count * 12
+        val old = instBuffer
+        val buf: java.nio.FloatBuffer = if (old != null && old.capacity() >= floats) {
+            old
+        } else {
+            ByteBuffer.allocateDirect(floats * 4)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer().also { instBuffer = it }
+        }
+        buf.clear()
+        buf.put(data, 0, floats).position(0)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
+        GLES30.glEnableVertexAttribArray(attribPos)
+        GLES30.glVertexAttribPointer(attribPos, 3, GLES30.GL_FLOAT, false,
+            ChunkRenderer.STRIDE_BYTES, 0)
+        GLES30.glEnableVertexAttribArray(attribNorm)
+        GLES30.glVertexAttribPointer(attribNorm, 3, GLES30.GL_FLOAT, false,
+            ChunkRenderer.STRIDE_BYTES, 12)
+        GLES30.glEnableVertexAttribArray(attribUV)
+        GLES30.glVertexAttribPointer(attribUV, 2, GLES30.GL_FLOAT, false,
+            ChunkRenderer.STRIDE_BYTES, 24)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, floats * 4, buf, GLES30.GL_DYNAMIC_DRAW)
+        val stride = 12 * 4
+        GLES30.glEnableVertexAttribArray(locColor)
+        GLES30.glVertexAttribPointer(locColor, 4, GLES30.GL_FLOAT, false, stride, 0)
+        GLES30.glVertexAttribDivisor(locColor, 1)
+        GLES30.glEnableVertexAttribArray(locPos)
+        GLES30.glVertexAttribPointer(locPos, 4, GLES30.GL_FLOAT, false, stride, 16)
+        GLES30.glVertexAttribDivisor(locPos, 1)
+        GLES30.glEnableVertexAttribArray(locParams)
+        GLES30.glVertexAttribPointer(locParams, 4, GLES30.GL_FLOAT, false, stride, 32)
+        GLES30.glVertexAttribDivisor(locParams, 1)
+
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibo)
+        GLES30.glDrawElementsInstanced(mode, indices.size, GLES30.GL_UNSIGNED_SHORT, 0, count)
+
+        // Back to a plain mesh for the next draw call.
+        GLES30.glVertexAttribDivisor(locColor, 0)
+        GLES30.glVertexAttribDivisor(locPos, 0)
+        GLES30.glVertexAttribDivisor(locParams, 0)
+        GLES30.glDisableVertexAttribArray(locColor)
+        GLES30.glDisableVertexAttribArray(locPos)
+        GLES30.glDisableVertexAttribArray(locParams)
     }
 }
 
